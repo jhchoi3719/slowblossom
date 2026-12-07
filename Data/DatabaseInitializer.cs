@@ -158,6 +158,29 @@ public static class DatabaseInitializer
                 IsVisible INTEGER NOT NULL DEFAULT 1,
                 CreatedAt TEXT NOT NULL
             );
+            CREATE TABLE IF NOT EXISTS CoachPasses (
+                Id INTEGER NOT NULL CONSTRAINT PK_CoachPasses PRIMARY KEY AUTOINCREMENT,
+                Token TEXT NOT NULL,
+                Label TEXT NULL,
+                MaxQuestions INTEGER NOT NULL DEFAULT 3,
+                CreatedAt TEXT NOT NULL
+            );
+            CREATE UNIQUE INDEX IF NOT EXISTS IX_CoachPasses_Token ON CoachPasses (Token);
+            CREATE TABLE IF NOT EXISTS CoachQuestions (
+                Id INTEGER NOT NULL CONSTRAINT PK_CoachQuestions PRIMARY KEY AUTOINCREMENT,
+                CoachPassId INTEGER NOT NULL,
+                MyName TEXT NOT NULL,
+                MyMbti TEXT NOT NULL,
+                PartnerName TEXT NOT NULL,
+                PartnerMbti TEXT NOT NULL,
+                Stage TEXT NOT NULL,
+                Question TEXT NOT NULL,
+                Answer TEXT NOT NULL,
+                Model TEXT NOT NULL,
+                IsSafety INTEGER NOT NULL DEFAULT 0,
+                CreatedAt TEXT NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS IX_CoachQuestions_CoachPassId ON CoachQuestions (CoachPassId);
             """;
         await db.Database.ExecuteSqlRawAsync(sql);
     }

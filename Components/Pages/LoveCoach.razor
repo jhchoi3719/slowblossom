@@ -1,0 +1,165 @@
+@page "/love/coach/{Token}"
+@layout Layout.LoveLayout
+@attribute [AllowAnonymous]
+@using Microsoft.AspNetCore.Authorization
+@using Microsoft.EntityFrameworkCore
+@using RotationDating.Web.Services.LoveLibrary
+@inject IDbContextFactory<AppDbContext> DbFactory
+@inject AssetVersion Assets
+
+<PageTitle>연애 고민 코치 · 슬로우블러썸</PageTitle>
+<HeadContent>
+    <meta name="robots" content="noindex" />
+    <meta name="referrer" content="no-referrer" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Gowun+Batang:wght@400;700&display=swap" />
+    <link rel="stylesheet" href="@Assets.Url("love.css")" />
+</HeadContent>
+
+<div class="love">
+    <header class="love-top">
+        <a href="/love" class="love-brand">SLOW BLOSSOM</a>
+    </header>
+
+    <main class="match">
+        @if (_pass is null)
+        {
+            <section class="love-hero match-hero">
+                <p class="love-eyebrow">연애 고민 코치</p>
+                <h1>링크를 찾을 수 없어요</h1>
+                <p class="love-lead">받으신 주소가 맞는지 확인해 주세요. 링크를 잃어버리셨다면 인스타그램 DM으로 문의해 주세요.</p>
+            </section>
+        }
+        else
+        {
+            <section class="love-hero match-hero">
+                <p class="love-eyebrow">연애 고민 코치</p>
+                <h1>궁금한 것 @(_pass.MaxQuestions)가지,<br />편하게 물어보세요</h1>
+                <p class="love-lead">두 사람의 MBTI와 슬로우블러썸 연애 가이드를 바탕으로 AI 코치가 오늘 해 볼 행동과 건넬 한마디를 알려드려요.</p>
+            </section>
+
+            <section class="match-card coach-keep">
+                <p><strong>이 링크는 나만의 질문권이에요.</strong> 잃어버리면 다시 찾을 수 없으니 지금 저장해 두세요.</p>
+                <button type="button" class="love-book-btn is-ghost" data-copy-link>링크 복사</button>
+            </section>
+
+            @foreach (var (q, i) in _questions.Select((q, i) => (q, i)))
+            {
+                <article class="match-card coach-qa @(q.IsSafety ? "is-safety" : "")" id="a@(q.Id)">
+                    <p class="match-label">@(q.IsSafety ? "안전 안내" : $"질문 {NumberOf(i)}") · @(q.MyName)님 × @(q.PartnerName)님 · @LoveCoachService.Stages.GetValueOrDefault(q.Stage)</p>
+                    <p class="coach-q">@q.Question</p>
+                    <div class="coach-a">
+                        @foreach (var para in q.Answer.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+                        {
+                            <p>@para</p>
+                        }
+                    </div>
+                </article>
+            }
+
+            @if (Left > 0)
+            {
+                <form id="ask" method="post" action="/love/coach/@Token/ask" class="match-card match-form coach-form" data-coach-form>
+                    <p class="coach-left">남은 질문 <b>@Left</b> / @_pass.MaxQuestions</p>
+                    @if (ErrorText is not null)
+                    {
+                        <p class="love-error" role="alert">@ErrorText</p>
+                    }
+                    <fieldset>
+                        <legend>나</legend>
+                        <label>이름 (별명도 괜찮아요)
+                            <input name="myName" maxlength="@LoveCoachService.MaxNameLength" required value="@_last?.MyName" autocomplete="off" />
+                        </label>
+                        <label>MBTI
+                            <select name="myMbti" class="love-select" required>@MbtiOptions(_last?.MyMbti)</select>
+                        </label>
+                    </fieldset>
+                    <fieldset>
+                        <legend>그 사람</legend>
+                        <label>이름 (별명도 괜찮아요)
+                            <input name="partnerName" maxlength="@LoveCoachService.MaxNameLength" required value="@_last?.PartnerName" autocomplete="off" />
+                        </label>
+                        <label>MBTI
+                            <select name="partnerMbti" class="love-select" required>@MbtiOptions(_last?.PartnerMbti)</select>
+                        </label>
+                    </fieldset>
+                    <fieldset>
+                        <legend>지금 우리 사이</legend>
+                        <label>
+                            <select name="stage" class="love-select" required>
+                                @foreach (var (key, label) in LoveCoachService.Stages)
+                                {
+                                    <option value="@key" selected="@(key == (_last?.Stage ?? "dating"))">@label</option>
+                                }
+                            </select>
+                        </label>
+                    </fieldset>
+                    <fieldset>
+                        <legend>고민</legend>
+                        <label>
+                            <textarea name="question" class="love-textarea" rows="4" minlength="5" maxlength="@LoveCoachService.MaxQuestionLength" required
+                                      placeholder="예) 진지하게 얘기하면 장난으로 넘겨요. 제 마음을 어떻게 전하죠?"></textarea>
+                        </label>
+                    </fieldset>
+                    <button type="submit" class="love-cta">코치에게 물어보기</button>
+                    <p class="love-note coach-wait" hidden>두 사람에게 맞는 답을 고르고 있어요. 10~30초 정도 걸려요.</p>
+                    <p class="love-note">질문은 답변을 만들기 위해 Google Gemini로 보내져요. 지금은 무료 버전이라 Google이 서비스 개선에 쓸 수 있으니, 실명·연락처 같은 개인정보는 적지 말아 주세요.</p>
+                </form>
+            }
+            else
+            {
+                <section class="match-card coach-done">
+                    <p>질문 @(_pass.MaxQuestions)번을 모두 쓰셨어요. 함께해 주셔서 고마워요!</p>
+                    <a class="love-cta" href="/love/match">궁합 테스트 다시 보기</a>
+                </section>
+            }
+
+            <p class="love-note coach-fine">AI가 만든 답변이라 틀릴 수 있어요. MBTI는 성향의 경향일 뿐이니 재미와 참고로 봐 주세요. 위험한 상황이라면 경찰(112), 여성긴급전화(1366), 자살예방상담(109)에 먼저 연락해 주세요.</p>
+        }
+    </main>
+</div>
+
+<script src="@Assets.Url("love-coach.js")"></script>
+
+@code {
+    [Parameter] public string Token { get; set; } = "";
+    [SupplyParameterFromQuery] public string? Error { get; set; }
+
+    private CoachPass? _pass;
+    private List<CoachQuestion> _questions = [];
+    private CoachQuestion? _last;
+    private int Left => _pass is null ? 0 : _pass.MaxQuestions - _questions.Count(q => !q.IsSafety);
+
+    private string? ErrorText => Error switch
+    {
+        "input" => "이름(10자까지), MBTI, 관계를 모두 골라 주세요.",
+        "question" => $"고민은 5자 이상 {LoveCoachService.MaxQuestionLength}자 이하로 적어 주세요.",
+        "busy" => "지금 AI 코치가 붐벼서 답을 못 했어요. 잠시 뒤 다시 눌러 주세요. 질문 횟수는 줄지 않았어요.",
+        "done" => "질문을 모두 쓰셨어요.",
+        _ => null
+    };
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (Token.Length != 32)
+            return;
+        await using var db = await DbFactory.CreateDbContextAsync();
+        _pass = await db.CoachPasses.AsNoTracking().FirstOrDefaultAsync(p => p.Token == Token);
+        if (_pass is null)
+            return;
+        _questions = await db.CoachQuestions.AsNoTracking()
+            .Where(q => q.CoachPassId == _pass.Id).OrderBy(q => q.Id).ToListAsync();
+        _last = _questions.LastOrDefault();
+    }
+
+    private int NumberOf(int index) => _questions.Take(index + 1).Count(q => !q.IsSafety);
+
+    private static RenderFragment MbtiOptions(string? selected) => @<text>
+        <option value="">골라 주세요</option>
+        @foreach (var t in LoveCoachService.MbtiTypes)
+        {
+            <option value="@t" selected="@(t == selected)">@t</option>
+        }
+    </text>;
+}

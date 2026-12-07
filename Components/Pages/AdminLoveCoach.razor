@@ -1,0 +1,70 @@
+@page "/admin/love/coach"
+@attribute [Authorize(Roles = "Admin")]
+@using Microsoft.AspNetCore.Authorization
+@using Microsoft.EntityFrameworkCore
+@using RotationDating.Web.Services.LoveLibrary
+@inject IDbContextFactory<AppDbContext> DbFactory
+
+<PageTitle>연애 코치 링크</PageTitle>
+
+<div class="page">
+    <header class="page-header">
+        <a href="/admin/love" class="back-link">← 연애 서재</a>
+        <h1>연애 코치 링크</h1>
+        <p class="subtitle">링크 하나로 질문 3번. 지금은 결제 없이 여기서 직접 만들어 보내요. (무료 Gemini 키 사용)</p>
+    </header>
+
+    @if (Created == "1")
+    {
+        <p class="alert alert-success">새 링크를 만들었어요. 맨 위 링크를 복사해 보내 주세요.</p>
+    }
+
+    <section class="card love-admin-form">
+        <form method="post" action="/admin/love/coach/create" class="love-admin-fields">
+            <label>메모 (누구에게 보내는지)
+                <input name="label" maxlength="50" placeholder="예) 인스타 @@abc 990원 입금" />
+            </label>
+            <button type="submit" class="btn btn-primary">새 링크 만들기</button>
+        </form>
+    </section>
+
+    @foreach (var p in _passes)
+    {
+        var qs = _questions.GetValueOrDefault(p.Id) ?? [];
+        var url = $"https://slowblossom.onrender.com{LoveCoachEndpoints.PageUrl(p.Token)}";
+        <section class="card love-admin-form">
+            <div class="love-admin-book-head">
+                <h2>@(p.Label ?? "(메모 없음)")</h2>
+                <span class="member-meta">@p.CreatedAt.ToLocalTime().ToString("MM-dd HH:mm") · 질문 @qs.Count(q => !q.IsSafety)/@p.MaxQuestions</span>
+            </div>
+            <input readonly value="@url" onclick="this.select()" style="width:100%" />
+            @if (qs.Count > 0)
+            {
+                <details>
+                    <summary>질문과 답변 보기</summary>
+                    @foreach (var q in qs)
+                    {
+                        <p><strong>@(q.MyName) (@q.MyMbti) × @(q.PartnerName) (@q.PartnerMbti) · @LoveCoachService.Stages.GetValueOrDefault(q.Stage)</strong> <small>@q.Model</small><br />Q. @q.Question</p>
+                        <p style="white-space:pre-wrap">A. @q.Answer</p>
+                    }
+                </details>
+            }
+        </section>
+    }
+</div>
+
+@code {
+    [SupplyParameterFromQuery] public string? Created { get; set; }
+
+    private List<CoachPass> _passes = [];
+    private Dictionary<int, List<CoachQuestion>> _questions = new();
+
+    protected override async Task OnParametersSetAsync()
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        _passes = await db.CoachPasses.AsNoTracking().OrderByDescending(p => p.Id).Take(200).ToListAsync();
+        var ids = _passes.Select(p => p.Id).ToList();
+        _questions = (await db.CoachQuestions.AsNoTracking().Where(q => ids.Contains(q.CoachPassId)).OrderBy(q => q.Id).ToListAsync())
+            .GroupBy(q => q.CoachPassId).ToDictionary(g => g.Key, g => g.ToList());
+    }
+}

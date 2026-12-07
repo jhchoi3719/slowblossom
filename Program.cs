@@ -117,6 +117,9 @@ builder.Services.AddSingleton(new SiteStorageOptions { RootPath = dataDir });
 builder.Services.AddSingleton<SiteUploadService>();
 builder.Services.AddSingleton<ApplicationFileStore>();
 builder.Services.AddSingleton<EBookStore>();
+builder.Services.AddSingleton<SiteImageService>();
+builder.Services.AddSingleton<LoveCoachService>();
+builder.Services.AddHttpClient(nameof(LoveCoachService), c => c.Timeout = TimeSpan.FromSeconds(60));
 builder.Services.AddSingleton(new AssetVersion(builder.Environment.WebRootPath));
 builder.Services.AddScoped<ApplicationNotifier>();
 ApplicationFormEndpoints.AddRateLimit(builder.Services);
@@ -144,7 +147,9 @@ Directory.CreateDirectory(uploadRoot);
 app.UseStaticFiles(new StaticFileOptions
 {
     FileProvider = new PhysicalFileProvider(uploadRoot),
-    RequestPath = "/uploads"
+    RequestPath = "/uploads",
+    // 올린 파일은 이름이 매번 새로 만들어지므로(GUID) 오래 저장해 둬도 된다
+    OnPrepareResponse = ctx => ctx.Context.Response.Headers.CacheControl = SiteImageService.CacheControl
 });
 app.UseAntiforgery();
 app.UseSession();
@@ -1368,6 +1373,19 @@ SiteAdminEndpoints.Map(app);
 ApplicationFormEndpoints.Map(app);
 LoveLibraryEndpoints.Map(app);
 
+app.MapGet("/img/{width:int}/{file}", async (int width, string file, HttpContext context, SiteImageService images) =>
+{
+    var path = await images.GetOrCreateAsync(width, file, context.RequestAborted);
+    if (path is null)
+    {
+        var original = images.OriginalPath(file);
+        return original is null ? Results.NotFound() : Results.Redirect($"{SiteUploadService.RequestPath}/{file}");
+    }
+    context.Response.Headers.CacheControl = SiteImageService.CacheControl;
+    return Results.File(path, "image/webp");
+});
+LoveCoachEndpoints.Map(app);
+
 app.MapRazorComponents<App>();
 
 app.Lifetime.ApplicationStarted.Register(() =>
@@ -1392,6 +1410,7 @@ async Task InitializeSiteDataAsync()
         await scope.ServiceProvider.GetRequiredService<SiteAdminAuthService>().EnsureSeededAsync();
         await scope.ServiceProvider.GetRequiredService<EBookStore>().SeedAsync(db, Path.Combine(AppContext.BaseDirectory, "EBookSeed"));
         app.Logger.LogInformation("Database initialization completed.");
+        _ = Task.Run(() => app.Services.GetRequiredService<SiteImageService>().WarmAsync());
     }
     catch (Exception ex)
     {

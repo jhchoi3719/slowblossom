@@ -363,7 +363,31 @@
         });
     }
 
+    // 홈페이지 갤러리: 화면에 가까워진 사진만 불러온다
+    function initLazyThumbs() {
+        var items = document.querySelectorAll('[data-ssf-lazy-thumb]');
+        if (!items.length) return;
+        function load(el) {
+            var url = el.getAttribute('data-ssf-lazy-thumb');
+            if (url) el.style.setProperty('--thumb', "url('" + url + "')");
+            el.removeAttribute('data-ssf-lazy-thumb');
+        }
+        if (!('IntersectionObserver' in window)) {
+            items.forEach(load);
+            return;
+        }
+        var observer = new IntersectionObserver(function (entries) {
+            entries.forEach(function (entry) {
+                if (!entry.isIntersecting) return;
+                load(entry.target);
+                observer.unobserve(entry.target);
+            });
+        }, { rootMargin: '800px 0px' });
+        items.forEach(function (el) { observer.observe(el); });
+    }
+
     function boot() {
+        initLazyThumbs();
         initLoveSurvey();
         initSiteHeader();
         initGalleryTabs();

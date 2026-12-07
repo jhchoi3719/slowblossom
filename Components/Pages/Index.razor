@@ -7,7 +7,7 @@
 <PageTitle>SSF 싱싱한팜</PageTitle>
 
 <section class="ssf-hero" id="top" aria-label="메인 비주얼">
-    <div class="ssf-hero-media" style="--hero-image:url('@SiteContentSnapshot.CssUrl(_site.Get(SiteContentKeys.HeroImage))')"></div>
+    <div class="ssf-hero-media" style="--hero-image:url('@SiteContentSnapshot.CssUrl(SiteImageService.Url(_site.Get(SiteContentKeys.HeroImage), SiteImageService.Large))')"></div>
     <div class="ssf-hero-overlay"></div>
     <div class="ssf-hero-content">
         <h1 class="ssf-hero-title">@_site.Get(SiteContentKeys.HeroTitle)</h1>
@@ -43,6 +43,7 @@
                 }
             </div>
             <div class="ssf-gallery-grid" data-ssf-gallery-grid>
+                @{ var shown = 0; }
                 @foreach (var item in _site.GalleryItems)
                 {
                     var images = item.AllImageUrls;
@@ -50,12 +51,15 @@
                     {
                         continue;
                     }
+                    var thumb = SiteContentSnapshot.CssUrl(SiteImageService.Url(images[0], SiteImageService.Thumb));
+                    var eager = shown++ < EagerGalleryCount;
                     <article class="ssf-gallery-item" data-ssf-gallery-cat="@item.Category">
                         <button type="button"
                                 class="ssf-gallery-thumb"
-                                style="--thumb:url('@SiteContentSnapshot.CssUrl(images[0])')"
+                                style="@(eager ? $"--thumb:url('{thumb}')" : null)"
+                                data-ssf-lazy-thumb="@(eager ? null : thumb)"
                                 data-ssf-gallery-open
-                                data-ssf-gallery-images="@JsonSerializer.Serialize(images)"
+                                data-ssf-gallery-images="@JsonSerializer.Serialize(images.Select(i => SiteImageService.Url(i, SiteImageService.Large)))"
                                 data-ssf-gallery-caption="@item.Caption"
                                 aria-label="@(string.IsNullOrWhiteSpace(item.Caption) ? "갤러리 사진 크게 보기" : $"{item.Caption} 사진 크게 보기")">
                             @if (images.Count > 1)
@@ -84,8 +88,8 @@
                 @if (!block.IsReversed)
                 {
                     <div class="ssf-photo-pair">
-                        <div class="ssf-photo" style="--photo:url('@SiteContentSnapshot.CssUrl(block.ImageUrl1)')" role="img" aria-label="@block.ImageAlt1"></div>
-                        <div class="ssf-photo" style="--photo:url('@SiteContentSnapshot.CssUrl(block.ImageUrl2)')" role="img" aria-label="@block.ImageAlt2"></div>
+                        <div class="ssf-photo" style="--photo:url('@SiteContentSnapshot.CssUrl(SiteImageService.Url(block.ImageUrl1, SiteImageService.Thumb))')" role="img" aria-label="@block.ImageAlt1"></div>
+                        <div class="ssf-photo" style="--photo:url('@SiteContentSnapshot.CssUrl(SiteImageService.Url(block.ImageUrl2, SiteImageService.Thumb))')" role="img" aria-label="@block.ImageAlt2"></div>
                     </div>
                 }
                 <div class="ssf-split-copy">
@@ -96,8 +100,8 @@
                 @if (block.IsReversed)
                 {
                     <div class="ssf-photo-pair">
-                        <div class="ssf-photo" style="--photo:url('@SiteContentSnapshot.CssUrl(block.ImageUrl1)')" role="img" aria-label="@block.ImageAlt1"></div>
-                        <div class="ssf-photo" style="--photo:url('@SiteContentSnapshot.CssUrl(block.ImageUrl2)')" role="img" aria-label="@block.ImageAlt2"></div>
+                        <div class="ssf-photo" style="--photo:url('@SiteContentSnapshot.CssUrl(SiteImageService.Url(block.ImageUrl1, SiteImageService.Thumb))')" role="img" aria-label="@block.ImageAlt1"></div>
+                        <div class="ssf-photo" style="--photo:url('@SiteContentSnapshot.CssUrl(SiteImageService.Url(block.ImageUrl2, SiteImageService.Thumb))')" role="img" aria-label="@block.ImageAlt2"></div>
                     </div>
                 }
             </div>
@@ -140,7 +144,7 @@
                    class="ssf-feature-card @(card.Variant == "class" ? "ssf-feature-class" : "ssf-feature-store")"
                    target="_blank"
                    rel="noopener noreferrer"
-                   style="--card-image:url('@SiteContentSnapshot.CssUrl(card.ImageUrl)')">
+                   style="--card-image:url('@SiteContentSnapshot.CssUrl(SiteImageService.Url(card.ImageUrl, SiteImageService.Large))')">
                     <div class="ssf-feature-copy">
                         <p class="ssf-feature-eyebrow">@card.Eyebrow</p>
                         <h2 class="ssf-feature-title">@card.Title</h2>
@@ -163,7 +167,7 @@
                     <article class="ssf-news-card">
                         @if (!string.IsNullOrWhiteSpace(post.ImageUrl))
                         {
-                            <div class="ssf-news-thumb" style="--thumb:url('@SiteContentSnapshot.CssUrl(post.ImageUrl)')"></div>
+                            <div class="ssf-news-thumb" style="--thumb:url('@SiteContentSnapshot.CssUrl(SiteImageService.Url(post.ImageUrl, SiteImageService.Thumb))')"></div>
                         }
                         <div class="ssf-news-copy">
                             <p class="ssf-news-date">@post.CreatedAt.ToString("yyyy.MM.dd")</p>
@@ -216,6 +220,9 @@
 </section>
 
 @code {
+    // 첫 화면에 바로 보이는 갤러리 사진 수. 나머지는 스크롤해서 가까워지면 불러온다.
+    private const int EagerGalleryCount = 6;
+
     private SiteContentSnapshot _site = SiteContentSnapshot.Empty;
     private string _kakaoUrl = "";
 

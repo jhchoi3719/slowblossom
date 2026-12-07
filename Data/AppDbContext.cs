@@ -28,6 +28,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<SiteAboutPerson> SiteAboutPeople => Set<SiteAboutPerson>();
     public DbSet<LoveSurveyResponse> LoveSurveyResponses => Set<LoveSurveyResponse>();
     public DbSet<EBook> EBooks => Set<EBook>();
+    public DbSet<CoachPass> CoachPasses => Set<CoachPass>();
+    public DbSet<CoachQuestion> CoachQuestions => Set<CoachQuestion>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -39,6 +41,16 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
         });
 
         modelBuilder.Entity<EBook>(entity => entity.ToTable("EBooks"));
+        modelBuilder.Entity<CoachPass>(entity =>
+        {
+            entity.ToTable("CoachPasses");
+            entity.HasIndex(e => e.Token).IsUnique();
+        });
+        modelBuilder.Entity<CoachQuestion>(entity =>
+        {
+            entity.ToTable("CoachQuestions");
+            entity.HasIndex(e => e.CoachPassId);
+        });
 
         modelBuilder.Entity<Event>(entity =>
         {
