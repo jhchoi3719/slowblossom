@@ -118,8 +118,6 @@ builder.Services.AddSingleton<SiteUploadService>();
 builder.Services.AddSingleton<ApplicationFileStore>();
 builder.Services.AddSingleton<EBookStore>();
 builder.Services.AddSingleton<SiteImageService>();
-builder.Services.AddSingleton<LoveCoachService>();
-builder.Services.AddHttpClient(nameof(LoveCoachService), c => c.Timeout = TimeSpan.FromSeconds(60));
 builder.Services.AddSingleton(new AssetVersion(builder.Environment.WebRootPath));
 builder.Services.AddScoped<ApplicationNotifier>();
 ApplicationFormEndpoints.AddRateLimit(builder.Services);
@@ -1384,7 +1382,6 @@ app.MapGet("/img/{width:int}/{file}", async (int width, string file, HttpContext
     context.Response.Headers.CacheControl = SiteImageService.CacheControl;
     return Results.File(path, "image/webp");
 });
-LoveCoachEndpoints.Map(app);
 
 app.MapRazorComponents<App>();
 

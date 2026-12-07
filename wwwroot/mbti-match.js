@@ -16,8 +16,7 @@
     const STAGE_WEIGHT = {
         before: { EI: 1.3, SN: 1.4, TF: 0.8, JP: 0.6 },
         some: { EI: 1.3, SN: 1.4, TF: 0.8, JP: 0.6 },
-        dating: { EI: 1, SN: 1, TF: 1, JP: 1 },
-        prep: { EI: 0.8, SN: 0.8, TF: 1.2, JP: 1.6 }   // 결혼 준비는 계획·결정과 갈등 해결이 중요
+        dating: { EI: 1, SN: 1, TF: 1, JP: 1 }
     };
     // 하위 항목: [축, 비중, 다를 때 값]
     const SUBS = [
@@ -37,20 +36,7 @@
         { i: 1, a: "S", b: "N", title: "대화에 한 마디씩 더 붙이기",
           text: (a, b) => `${a}님은 구체적인 이야기에, ${b}님은 의미와 상상에 설레요. ${a}님은 이야기에 '왜 좋았는지'를, ${b}님은 구체적인 예시를 한 마디씩 더 붙여 보세요.` }
     ];
-    const STAGE_LABEL = { before: "아직 잘 모르는 사이", some: "썸 타는 중", dating: "연애 중", prep: "결혼 준비 중" };
-    // 결혼 준비 중일 때 다른 글자별 노력 (계획·예산·체력·그림 순으로 우선)
-    const PREP_AXES = [
-        { i: 3, a: "J", b: "P", title: "큰 결정은 '비교 1일 + 결정 1일'",
-          text: (a, b) => `${a}님은 비교표를 만들어 확실히 정하고 싶고, ${b}님은 마음에 드는 곳을 보면 그 자리에서 정하고 싶은 경향이 있어요. 웨딩홀·집처럼 큰 결정은 첫날 ${b}님이 끌리는 곳을 고르고, 다음 날 ${a}님이 비교해 본 뒤 함께 정해 보세요.` },
-        { i: 2, a: "T", b: "F", title: "예산 회의는 숫자보다 마음 먼저",
-          text: (a, b) => `${a}님은 예산을 숫자로 정리하는 게 편하고, ${b}님은 그 숫자 뒤의 마음(양가 부모님, 꼭 해 보고 싶었던 장면)이 먼저예요. 예산 이야기를 할 때 첫 5분은 "꼭 하고 싶은 것 하나씩"을 말하고 시작해 보세요.` },
-        { i: 0, a: "E", b: "I", title: "박람회 다녀온 다음 날은 쉬는 날",
-          text: (a, b) => `${a}님은 박람회·상담을 몰아서 다녀도 힘이 나지만, ${b}님은 하루 다녀오면 충전이 필요해요. 준비 일정은 '하루 다니면 하루 쉬기'로 달력에 미리 표시해 두세요.` },
-        { i: 1, a: "S", b: "N", title: "그림과 체크리스트 나눠 맡기",
-          text: (a, b) => `${b}님은 '어떤 결혼식이었으면 좋겠는지' 그림을, ${a}님은 날짜·견적 같은 체크리스트를 먼저 떠올려요. ${b}님이 원하는 장면 3개를 적으면, ${a}님이 그걸 체크리스트로 바꿔 보세요.` }
-    ];
-    const PREP_DATE = { title: "한 달에 한 번은 '준비 말고 데이트'",
-        text: "준비가 길어지면 만남이 회의가 되기 쉬워요. 한 달에 한 번은 결혼 이야기를 꺼내지 않는 데이트 날을 정해 두세요." };
+    const STAGE_LABEL = { before: "아직 잘 모르는 사이", some: "썸 타는 중", dating: "연애 중" };
 
     const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
@@ -137,16 +123,6 @@
                   text: `<b>썸 3주차쯤 흔한 모습:</b> ${p(c.week3.what)}.<br>이때가 마음을 한 문장으로 전하기 좋은 타이밍이에요. <b>해 볼 것:</b> ${p(c.week3.tip)}` },
                 { title: `${m}님이 먼저 말한다면`, text: `${p(line.line)}처럼, 이유보다 마음을 한 줄 먼저 전해 보세요.` }
             ];
-        }
-        if (stage === "prep") {
-            const tips = PREP_AXES.filter(x => a[x.i] !== b[x.i]).slice(0, 2).map(x => {
-                const aName = a[x.i] === x.a ? me : you;
-                const bName = aName === me ? you : me;
-                return { title: x.title, text: x.text(esc(aName), esc(bName)) };
-            });
-            if (tips.length < 2) tips.push(PREP_DATE);
-            if (tips.length < 2) tips.push(fallback[0]);
-            return tips;
         }
         return [
             { title: `${y}님과 다툰 뒤엔`,

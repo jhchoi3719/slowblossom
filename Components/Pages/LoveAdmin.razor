@@ -20,7 +20,6 @@
     <div class="member-toolbar">
         <a class="btn btn-sm @(IsBooks ? "btn-secondary" : "btn-primary")" href="/admin/love">설문 답변 @_total</a>
         <a class="btn btn-sm @(IsBooks ? "btn-primary" : "btn-secondary")" href="/admin/love?tab=books">전자책 @_books.Count</a>
-        <a class="btn btn-sm btn-secondary" href="/admin/love/coach">코치 링크</a>
     </div>
 
     @if (!IsBooks)
