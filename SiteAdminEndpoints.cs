@@ -1,3 +1,4 @@
+using RotationDating.Web.Services.ApplicationForm;
 using System.Security.Claims;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
@@ -13,7 +14,7 @@ public static class SiteAdminEndpoints
 {
     public static void Map(WebApplication app)
     {
-        app.MapPost("/admin/site/login", LoginAsync).DisableAntiforgery();
+        app.MapPost("/admin/site/login", LoginAsync).RequireRateLimiting(ApplicationFormEndpoints.SubmitRateLimitPolicy).DisableAntiforgery();
         app.MapPost("/admin/site/logout", (Delegate)LogoutAsync).DisableAntiforgery();
 
         var admin = app.MapGroup("/admin/site")

@@ -5,32 +5,13 @@ using RotationDating.Web.Models;
 
 namespace RotationDating.Web.Services;
 
-public sealed class SiteAdminAuthService(IDbContextFactory<AppDbContext> dbFactory)
+public sealed class SiteAdminAuthService(IDbContextFactory<AppDbContext> dbFactory, IConfiguration configuration)
 {
     public const string UserName = "admin";
-    public const string DefaultPassword = "admin";
-    public const int MinPasswordLength = 4;
+    // 예전 기본 비밀번호. 누구나 아는 값이라 이걸로는 들어갈 수 없어요
+    private const string OldDefault = "admin";
+    public const int MinPasswordLength = 8;
     private const string PasswordHashKey = "site.admin.passwordHash";
-
-    public async Task EnsureSeededAsync()
-    {
-        await using var db = await dbFactory.CreateDbContextAsync();
-        var setting = await db.SiteSettings.FirstOrDefaultAsync(s => s.Key == PasswordHashKey);
-        if (setting is not null && !string.IsNullOrWhiteSpace(setting.Value))
-            return;
-
-        var hash = HashPassword(DefaultPassword);
-        if (setting is null)
-        {
-            db.SiteSettings.Add(new SiteSetting { Key = PasswordHashKey, Value = hash });
-        }
-        else
-        {
-            setting.Value = hash;
-        }
-
-        await db.SaveChangesAsync();
-    }
 
     public bool IsUserName(string? username) =>
         string.Equals(username?.Trim(), UserName, StringComparison.OrdinalIgnoreCase);
@@ -38,6 +19,11 @@ public sealed class SiteAdminAuthService(IDbContextFactory<AppDbContext> dbFacto
     public async Task<bool> VerifyAsync(string? username, string? password)
     {
         if (!IsUserName(username) || string.IsNullOrEmpty(password))
+            return false;
+        // Render에 넣은 ADMIN_PASSWORD로도 들어갈 수 있어요
+        if (AdminPassword.Verify(configuration, password))
+            return true;
+        if (password.Length < MinPasswordLength || password == OldDefault)
             return false;
 
         await using var db = await dbFactory.CreateDbContextAsync();
@@ -47,7 +33,7 @@ public sealed class SiteAdminAuthService(IDbContextFactory<AppDbContext> dbFacto
             .FirstOrDefaultAsync();
 
         if (string.IsNullOrWhiteSpace(hash))
-            return string.Equals(password, DefaultPassword, StringComparison.Ordinal);
+            return false;
 
         return VerifyPassword(password, hash);
     }

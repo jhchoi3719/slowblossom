@@ -57,6 +57,7 @@
 
     private string _errorMessage => Error switch
     {
+        "rate" => "비밀번호를 여러 번 틀렸어요. 10분 뒤에 다시 해 주세요.",
         "password" => "패스워드가 일치하지 않습니다.",
         "required" => "패스워드를 입력해 주세요.",
         "session" => "로그인 정보가 만료되었습니다. 다시 로그인해 주세요.",

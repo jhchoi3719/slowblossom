@@ -168,23 +168,13 @@ app.MapPost("/login", async ([FromForm] string? username, [FromForm] string? pas
     if (string.Equals(name, SiteAdminAuthService.UserName, StringComparison.OrdinalIgnoreCase))
         return InvalidLoginResponse();
 
+    // 관리자는 비밀번호를 받는 화면에서만 로그인한다
     if (AuthRoles.IsAdmin(name))
-    {
-        var adminClaims = new[]
-        {
-            new Claim(ClaimTypes.Name, name),
-            new Claim(ClaimTypes.Role, AuthRoles.Admin)
-        };
-        var adminIdentity = new ClaimsIdentity(adminClaims, CookieAuthenticationDefaults.AuthenticationScheme);
-        await context.SignInAsync(
-            CookieAuthenticationDefaults.AuthenticationScheme,
-            new ClaimsPrincipal(adminIdentity));
-
-        return Results.Redirect("/home");
-    }
+        return Results.Redirect("/login/admin");
 
     await using var db = await dbFactory.CreateDbContextAsync();
-    if (name is "테스트우노" or "테스트수성")
+    // 시험용 계정은 비밀번호가 없어서 내 컴퓨터에서만 써요
+    if (app.Environment.IsDevelopment() && (name is "테스트우노" or "테스트수성"))
     {
         var targetVenue = name == "테스트수성"
             ? EventVenue.HotelSuseongSquare
@@ -246,9 +236,14 @@ app.MapPost("/login", async ([FromForm] string? username, [FromForm] string? pas
         return Results.Redirect("/set-password");
     }
 
+    var guard = $"{ApplicationFormEndpoints.ClientKey(context)}|{name}";
+    if (LoginGuard.IsBlocked(guard))
+        return Results.Redirect("/login?error=rate");
     if (!ParticipantAuthService.IsValidPasswordFormat(trimmedPassword)
         || trimmedPassword != application.Password)
     {
+        if (!string.IsNullOrEmpty(trimmedPassword))
+            LoginGuard.Fail(guard);
         await context.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
         return Results.Redirect(string.IsNullOrEmpty(trimmedPassword) ? "/login?error=required" : "/login?error=password");
     }
@@ -256,6 +251,23 @@ app.MapPost("/login", async ([FromForm] string? username, [FromForm] string? pas
     await ParticipantAuthService.SignInParticipantAsync(context, application);
     return await RedirectParticipantAfterSignInAsync(context, application, consentService, dbFactory);
 }).DisableAntiforgery();
+
+app.MapPost("/login/admin", async ([FromForm] string? username, [FromForm] string? password, HttpContext context, IConfiguration configuration) =>
+{
+    if (!AdminPassword.IsReady(configuration))
+        return Results.Redirect("/login/admin?error=setup");
+    var name = (username ?? "").Trim();
+    if (!AdminPassword.Verify(configuration, password) || !AuthRoles.IsAdmin(name))
+        return Results.Redirect("/login/admin?error=invalid");
+
+    var identity = new ClaimsIdentity(
+    [
+        new Claim(ClaimTypes.Name, name),
+        new Claim(ClaimTypes.Role, AuthRoles.Admin)
+    ], CookieAuthenticationDefaults.AuthenticationScheme);
+    await context.SignInAsync(CookieAuthenticationDefaults.AuthenticationScheme, new ClaimsPrincipal(identity));
+    return Results.Redirect("/home");
+}).RequireRateLimiting(ApplicationFormEndpoints.SubmitRateLimitPolicy).DisableAntiforgery();
 
 app.MapPost("/set-password", async ([FromForm] string? password, HttpContext context, IDbContextFactory<AppDbContext> dbFactory, ParticipantConsentService consentService) =>
 {
@@ -1404,7 +1416,6 @@ async Task InitializeSiteDataAsync()
         await DatabaseInitializer.InitializeAsync(db);
         await scope.ServiceProvider.GetRequiredService<ParticipantConsentService>().EnsureSeededAsync(db);
         await scope.ServiceProvider.GetRequiredService<SiteContentService>().EnsureSeededAsync();
-        await scope.ServiceProvider.GetRequiredService<SiteAdminAuthService>().EnsureSeededAsync();
         await scope.ServiceProvider.GetRequiredService<EBookStore>().SeedAsync(db, Path.Combine(AppContext.BaseDirectory, "EBookSeed"));
         app.Logger.LogInformation("Database initialization completed.");
         _ = Task.Run(() => app.Services.GetRequiredService<SiteImageService>().WarmAsync());

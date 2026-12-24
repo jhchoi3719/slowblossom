@@ -31,16 +31,22 @@ public static class ApplicationFormEndpoints
         {
             options.AddPolicy(SubmitRateLimitPolicy, context =>
                 RateLimitPartition.GetFixedWindowLimiter(
-                    ClientKey(context),
-                    _ => new FixedWindowRateLimiterOptions
+                    // 관리자 로그인은 신청과 따로 세고 10번까지만
+                    context.Request.Path.Value is "/login/admin" or "/admin/site/login" ? $"{ClientKey(context)}|login" : ClientKey(context),
+                    key => new FixedWindowRateLimiterOptions
                     {
-                        PermitLimit = SubmitsPerWindow,
+                        PermitLimit = key.EndsWith("|login", StringComparison.Ordinal) ? 10 : SubmitsPerWindow,
                         Window = TimeSpan.FromMinutes(10),
                         QueueLimit = 0
                     }));
             options.OnRejected = (context, _) =>
             {
                 var path = context.HttpContext.Request.Path.Value ?? "/apply";
+                if (path is "/login/admin" or "/admin/site/login")
+                {
+                    context.HttpContext.Response.Redirect(path == "/login/admin" ? "/login/admin?error=rate" : "/admin/site/login?error=invalid");
+                    return ValueTask.CompletedTask;
+                }
                 if (path.StartsWith("/love", StringComparison.Ordinal))
                 {
                     context.HttpContext.Response.Redirect("/love?error=rate#survey");
