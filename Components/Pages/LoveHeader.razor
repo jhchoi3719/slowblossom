@@ -1,0 +1,36 @@
+@* 연애 서재 공통 상단 메뉴 *@
+<header class="lv-header">
+    <div class="lv-wrap lv-header__inner">
+        <a class="lv-brand" href="/love">SLOW BLOSSOM <small>슬로우블러썸 연애 서재</small></a>
+        <nav id="lv-nav" class="lv-nav" aria-label="주요 화면">
+            @foreach (var (href, label) in Menu)
+            {
+                <a href="@href" data-active="@(Active == href ? "true" : null)" aria-current="@(Active == href ? "page" : null)">@label</a>
+            }
+        </nav>
+        <a class="lv-ig-btn" href="https://www.instagram.com/slowblossom.daegu/" target="_blank" rel="noopener noreferrer"
+           aria-label="인스타그램 slowblossom.daegu 새 창으로 열기">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                <rect x="3" y="3" width="18" height="18" rx="5" />
+                <circle cx="12" cy="12" r="4.2" />
+                <circle cx="17.3" cy="6.7" r="1.1" fill="currentColor" stroke="none" />
+            </svg>
+        </a>
+        <button class="lv-menu-btn" type="button" aria-expanded="false" aria-controls="lv-nav"
+                onclick="var n=document.getElementById('lv-nav'),o=n.dataset.open!=='true';n.dataset.open=o;this.setAttribute('aria-expanded',o);this.textContent=o?'× 닫기':'☰ 메뉴'">☰ 메뉴</button>
+    </div>
+</header>
+
+@code {
+    [Parameter] public string? Active { get; set; }
+
+    private static readonly (string Href, string Label)[] Menu =
+    [
+        ("/love/match", "궁합 테스트"),
+        ("/love/ebook", "전자책"),
+        ("/love/report", "상세 리포트"),
+        ("/love/coach", "AI 코치"),
+        ("/love/open", "내 구매"),
+        ("/love/coach/terms", "이용안내")
+    ];
+}

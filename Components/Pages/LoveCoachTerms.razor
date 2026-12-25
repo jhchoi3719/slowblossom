@@ -1,0 +1,57 @@
+@page "/love/coach/terms"
+@layout Layout.LoveLayout
+@attribute [AllowAnonymous]
+@using Microsoft.AspNetCore.Authorization
+@using RotationDating.Web.Services.LoveLibrary
+@inject IConfiguration Configuration
+@inject AssetVersion Assets
+
+<PageTitle>이용약관·환불 규정 · 슬로우블러썸 연애 서재</PageTitle>
+<LoveHead />
+
+<div class="love">
+    <LoveHeader Active="/love/coach/terms" />
+
+    <main class="match coach-terms">
+        <section class="match-card">
+            <h1>연애 서재 이용약관</h1>
+
+            <h3>1. 서비스</h3>
+            <p>@(Configuration["Seller:Name"]) (이하 "회사")가 운영하는 슬로우블러썸 연애 서재에서 파는 디지털 콘텐츠에 적용돼요. 가격은 모두 부가세 포함이고, 네이버 스마트스토어 또는 토스페이먼츠(카드·간편결제)로 한 번만 결제해요. 유료 상품은 만 18세 이상만 이용할 수 있어요. 자동으로 다시 결제되지 않아요.</p>
+            <ul>
+                <li><strong>AI 코치 첫 이용 @LoveProducts.CoachFirst.PriceText:</strong> 질문 @(LoveProducts.CoachFirst.Questions)번. 한 사람에 한 번만 살 수 있고, 결제일부터 1년 동안 쓸 수 있어요.</li>
+                <li><strong>AI 코치 10회권 @LoveProducts.CoachTen.PriceText:</strong> 질문 @(LoveProducts.CoachTen.Questions)번. 결제한 때부터 @(LoveProducts.CoachTen.Days)일 동안 쓸 수 있고, 기간이 지나면 남은 질문은 사라져요.</li>
+                <li><strong>MBTI 연애 가이드 전체본 @LoveProducts.EBook.PriceText:</strong> PDF 125쪽. 무료로는 맛보기 5쪽을 읽을 수 있어요.</li>
+                <li><strong>우리 둘 상세 리포트 @LoveProducts.Report.PriceText:</strong> 적어 주신 두 사람의 MBTI와 고민으로 만드는 10쪽 분량의 리포트 1개.</li>
+            </ul>
+
+            <h3>2. 개인 링크</h3>
+            <p>토스페이먼츠로 결제하면 개인 링크가 바로 열려요. 스마트스토어에서 샀다면 주문한 휴대폰 번호로 여는 링크를 문자로 보내 드려요. 잃어버리면 <a href="/love/open">내 구매</a>에서 다시 받을 수 있어요. 이때 이용 기간은 처음 연 날부터 세요. 링크를 아는 사람은 누구나 열 수 있으니 다른 사람에게 알려 주지 마세요. 결제한 브라우저에서는 상품 화면에서 다시 열 수 있어요. 링크를 잃어버렸다면 결제 시각과 금액을 알려 주시면 찾아 드려요. 전자책 파일을 다른 사람에게 나눠 주거나 다시 파는 것은 안 돼요.</p>
+
+            <h3>3. AI 답변과 리포트의 성격</h3>
+            <p>코치 답변과 리포트는 AI(Google Gemini)가 만든 참고용 의견이며 전문 상담이나 의료·법률 조언이 아니에요. 틀리거나 상황에 맞지 않을 수 있어요. 폭력·스토킹·자해 등 위험이 느껴지는 내용에는 도움받을 수 있는 기관을 안내하며, 이 안내는 질문 횟수를 쓰지 않아요.</p>
+
+            <h3>4. 개인정보</h3>
+            <p>입력한 이름(별명)·MBTI·관계 단계·고민은 답변과 리포트를 만들기 위해 Google Gemini API로 전송되고, 다시 보여 드리기 위해 회사 서버에 보관돼요. 실명·연락처 같은 개인정보는 적지 말아 주세요. 스마트스토어에서 샀다면 링크를 보내고 주문을 확인하기 위해 주문번호와 주문한 휴대폰 번호를 보관하고, 문자 발송은 솔라피를 통해 해요. 전자책에는 쪽마다 주문번호와 휴대폰 뒷자리가 구매자 표시로 들어가요. 결제 정보(카드번호 등)는 네이버 또는 토스페이먼츠가 처리하며 회사는 보관하지 않아요. 삭제를 원하시면 아래 문의처로 알려 주세요. 보관 기간과 맡기는 곳은 <a href="/privacy">개인정보 처리방침</a>에 적어 두었어요.</p>
+
+            <h2>환불 규정</h2>
+            <ul>
+                <li><strong>아직 쓰지 않았다면</strong> (코치에게 질문하지 않았거나 전자책을 열지 않은 경우) 결제일과 여는 링크를 받은 날 중 늦은 날부터 7일 이내에 전액 환불해 드려요.</li>
+                <li><strong>AI 코치 첫 이용:</strong> 질문을 한 번이라도 해서 답변을 받았다면 환불되지 않아요.</li>
+                <li><strong>AI 코치 10회권:</strong> 질문을 시작했어도 결제일부터 7일 이내라면 쓴 질문만큼(1번에 @((LoveProducts.CoachTen.Price / LoveProducts.CoachTen.Questions).ToString("N0"))원) 빼고 환불해 드려요.</li>
+                <li><strong>전자책:</strong> 결제 후 책을 열었다면 환불되지 않아요. 결제 전에 맛보기로 먼저 확인해 주세요.</li>
+                <li><strong>상세 리포트:</strong> 결제하면 바로 만들기 때문에, 리포트가 만들어진 뒤에는 환불되지 않아요. 만들지 못했다면 전액 환불해 드려요.</li>
+                <li>환불되지 않는 경우는 디지털 콘텐츠 제공이 시작된 때로(전자상거래법 제17조 제2항 제5호), 결제 전에 안내하고 동의를 받아요.</li>
+                <li>내용이 표시·광고와 다르거나 약속과 다르면, 이미 열었더라도 받은 날부터 3개월 이내, 그 사실을 안 날부터 30일 이내에 환불받을 수 있어요.</li>
+                <li>환불 요청을 받은 날부터 3영업일 안에 환급 절차를 진행해요. 미성년자가 법정대리인 동의 없이 결제했다면 본인이나 법정대리인이 취소할 수 있어요. 분쟁은 1372 소비자상담센터에서 상담할 수 있어요.</li>
+                <li>AI 오류로 답변이 나오지 않으면 질문 횟수는 줄지 않아요. 서비스 장애로 쓸 수 없게 되면 남은 만큼 환불하거나 다시 드려요.</li>
+                <li>스마트스토어에서 샀다면 스마트스토어에서 환불을 신청해 주세요. 그 밖에는 인스타그램 DM 또는 카카오톡 채널로 요청해 주세요. 결제한 수단으로 취소되며, 카드사에 따라 3~7영업일이 걸릴 수 있어요.</li>
+            </ul>
+
+            <h3>문의</h3>
+            <p>인스타그램 <a href="https://www.instagram.com/slowblossom.daegu" target="_blank" rel="noopener">@@slowblossom.daegu</a> · 카카오톡 채널 <a href="https://pf.kakao.com/_cxcUFb" target="_blank" rel="noopener">슬로우블러썸</a></p>
+            <p class="love-note">시행일 2026년 12월 26일</p>
+        </section>
+        <CoachSellerInfo />
+    </main>
+</div>

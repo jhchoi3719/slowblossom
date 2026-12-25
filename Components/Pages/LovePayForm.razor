@@ -1,0 +1,58 @@
+@* 연애 서재 결제 양식. 버튼을 누르면 love-coach.js가 주문을 만들고 토스 결제창을 열어요 *@
+@using RotationDating.Web.Services.LoveLibrary
+@inject TossPaymentsClient Toss
+@inject IConfiguration Configuration
+@inject StoreSyncService Sync
+
+@if (Error is not null)
+{
+    <p class="love-error" role="alert">@(Error == "cancel"
+        ? "결제를 취소하셨어요. 돈은 나가지 않았어요."
+        : "결제를 마치지 못했어요. 돈이 빠져나갔거나 계속 안 되면 인스타그램 DM으로 알려 주세요.")</p>
+}
+
+@if (Ready && StoreOrderEndpoints.BuyUrl(Configuration, Product) is { } storeUrl)
+{
+    <p class="love-note">디지털 상품이에요. 전자책을 열거나 리포트를 만들거나 코치에게 질문하면, 이미 제공된 부분은 단순 변심으로 환불되지 않아요. 결제 전에 맛보기와 예시를 먼저 확인해 주세요. <a href="/love/coach/terms">환불 규정</a></p>
+    <a class="love-cta store-buy" href="@storeUrl" data-hit="buy_@Product.Key">@(Buy ?? $"스마트스토어에서 바로 결제 · {Product.PriceText}")</a>
+    <p class="love-note">네이버페이로 결제하면 @(Sync.IsAutomatic ? "1~2분 안에 주문한 휴대폰 번호로 여는 링크를 문자로 보내 드려요." : "주문을 직접 확인한 뒤 여는 링크를 문자로 보내 드려요. 밤에는 다음 날 아침에 보내 드릴 수 있어요.") 주문번호를 적을 필요 없이 링크만 누르면 열려요.</p>
+}
+@if (Toss.IsEnabled && Ready)
+{
+    <form class="@FormClass" data-pay>
+        <input type="hidden" name="product" value="@Product.Key" />
+        @if (From is not null)
+        {
+            <input type="hidden" name="from" value="@From" />
+        }
+        @Fields
+        <label class="love-agree">
+            <input type="checkbox" name="agree" value="1" required />
+            <span><a href="/love/coach/terms" target="_blank">이용약관·환불 규정</a>을 읽었고, 만 18세 이상이에요. @Agree</span>
+        </label>
+        <button type="submit" class="love-cta">@Button</button>
+        <p class="love-error" role="alert" data-pay-error hidden></p>
+        @if (Toss.IsTestMode)
+        {
+            <p class="love-note">지금은 테스트 결제예요. 실제로 돈이 나가지 않아요.</p>
+        }
+    </form>
+}
+else if (!Ready || StoreOrderEndpoints.BuyUrl(Configuration, Product) is null)
+{
+    <p class="love-note">판매 준비 중이에요. 곧 열게요!</p>
+}
+
+<a class="store-open" href="/love/open">이미 샀어요 · 링크 다시 받기</a>
+
+@code {
+    [Parameter, EditorRequired] public LoveProduct Product { get; set; } = null!;
+    [Parameter, EditorRequired] public string Button { get; set; } = "";
+    [Parameter, EditorRequired] public string Agree { get; set; } = "";
+    [Parameter] public string? Buy { get; set; }
+    [Parameter] public string? From { get; set; }
+    [Parameter] public string? Error { get; set; }
+    [Parameter] public bool Ready { get; set; } = true;
+    [Parameter] public string FormClass { get; set; } = "";
+    [Parameter] public RenderFragment? Fields { get; set; }
+}

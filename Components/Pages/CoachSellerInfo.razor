@@ -1,0 +1,31 @@
+@* 전자상거래법 표시 사항. 값은 설정의 Seller 섹션 (Render 환경 변수 Seller__Phone 등) *@
+@inject IConfiguration Configuration
+
+<footer class="coach-seller">
+    <p>
+        <a href="/love/coach/terms">이용약관·환불 규정</a> · <a href="/privacy"><b>개인정보 처리방침</b></a> · <a href="/love/open">내 구매</a> · <a href="/">로테이션 소개팅</a>
+    </p>
+    <p>
+        상호 @Get("Name") · 대표 @Get("Owner") · 사업자등록번호 @Get("BusinessNo")
+        @if (Has("MailOrderNo"))
+        {
+            <span> · 통신판매업 신고 @Get("MailOrderNo")</span>
+        }
+        <br />
+        주소 @Get("Address")
+        @if (Has("Phone"))
+        {
+            <span> · 전화 @Get("Phone")</span>
+        }
+        @if (Has("Email"))
+        {
+            <span> · @Get("Email")</span>
+        }
+    </p>
+    <p>© SLOW BLOSSOM · MBTI는 Myers &amp; Briggs Foundation, Inc.의 상표예요. 슬로우블러썸은 이 재단과 관련이 없고 공식 MBTI 검사를 제공하지 않아요. 심리 진단이나 전문 상담이 아니에요.</p>
+</footer>
+
+@code {
+    private string Get(string key) => Configuration[$"Seller:{key}"] ?? "";
+    private bool Has(string key) => !string.IsNullOrWhiteSpace(Configuration[$"Seller:{key}"]);
+}

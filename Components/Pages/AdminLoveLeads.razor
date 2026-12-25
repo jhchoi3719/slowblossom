@@ -1,0 +1,55 @@
+@page "/admin/love/leads"
+@attribute [Authorize(Roles = "Admin")]
+@using Microsoft.AspNetCore.Authorization
+@using Microsoft.EntityFrameworkCore
+@using RotationDating.Web.Services.LoveLibrary
+@inject IDbContextFactory<AppDbContext> DbFactory
+@inject InstagramClient Instagram
+
+<PageTitle>인스타 손님 명단</PageTitle>
+
+<div class="page">
+    <header class="page-header">
+        <a href="/admin/love" class="back-link">← 연애 서재</a>
+        <h1>인스타 손님 명단</h1>
+        <p class="subtitle">릴스에 '@string.Join("', '", Instagram.Keywords)' 댓글을 달고 DM으로 들어온 사람들이에요. 연결: @(Instagram.IsEnabled ? "켜짐" : "연결 전 (Instagram 키 필요)")</p>
+    </header>
+    <section class="card love-admin-form">
+        <p class="member-meta">전체 @(_all)명 → 궁합 본 사람 @(_result)명 → 고민 남긴 사람 @(_asked)명 → 맛보기 연 사람 @(_opened)명</p>
+        <p class="member-meta">고민을 남긴 사람은 <a href="/admin/love">설문 엑셀</a>에도 '인스타 DM'으로 들어가요.</p>
+        @if (_leads.Count > 0)
+        {
+            <table class="table">
+                <thead><tr><th>시각</th><th>아이디</th><th>두 사람</th><th>관계</th><th>궁금한 것</th><th>맛보기</th></tr></thead>
+                <tbody>
+                    @foreach (var l in _leads)
+                    {
+                        <tr>
+                            <td>@l.CreatedAt.AddHours(9).ToString("MM-dd HH:mm")</td>
+                            <td>@Mask.Name(l.Username is null ? null : "@" + l.Username)</td>
+                            <td>@(l.MyMbti is null ? "아직 답장 전" : $"{Mask.Name(l.MyName)} {l.MyMbti} × {Mask.Name(l.PartnerName)} {l.PartnerMbti}")</td>
+                            <td>@(l.Stage is null ? "-" : LoveCoachService.Stages.GetValueOrDefault(l.Stage))</td>
+                            <td>@if (l.Question is null) {<text>-</text>} else {<RevealForm Target="@($"lead:{l.Id}")" Label="질문·답 보기" />}</td>
+                            <td>@(l.BookOpenedAt is null ? "-" : "열었어요")</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        }
+    </section>
+</div>
+
+@code {
+    private List<IgLead> _leads = [];
+    private int _all, _result, _asked, _opened;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        _leads = await db.IgLeads.AsNoTracking().OrderByDescending(l => l.Id).Take(300).ToListAsync();
+        _all = await db.IgLeads.CountAsync();
+        _result = await db.IgLeads.CountAsync(l => l.Stage != null);
+        _asked = await db.IgLeads.CountAsync(l => l.Question != null);
+        _opened = await db.IgLeads.CountAsync(l => l.BookOpenedAt != null);
+    }
+}

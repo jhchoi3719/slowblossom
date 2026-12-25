@@ -2,6 +2,7 @@ using System.Security.Claims;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Components.Authorization;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Http.Features;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.Mvc;
@@ -118,13 +119,32 @@ builder.Services.AddSingleton<SiteUploadService>();
 builder.Services.AddSingleton<ApplicationFileStore>();
 builder.Services.AddSingleton<EBookStore>();
 builder.Services.AddSingleton<SiteImageService>();
+builder.Services.AddSingleton<LoveCoachService>();
+builder.Services.AddSingleton<LoveReportService>();
+builder.Services.AddHttpClient(nameof(LoveCoachService), c => c.Timeout = TimeSpan.FromSeconds(60));
+builder.Services.AddSingleton<TossPaymentsClient>();
+builder.Services.AddSingleton<EBookStamp>();
+builder.Services.AddSingleton<SmsSender>();
+builder.Services.AddSingleton<NaverCommerceClient>();
+builder.Services.AddHttpClient(nameof(SmsSender), c => c.Timeout = TimeSpan.FromSeconds(20));
+builder.Services.AddHttpClient(nameof(NaverCommerceClient), c => c.Timeout = TimeSpan.FromSeconds(30));
+builder.Services.AddSingleton<StoreSyncService>();
+builder.Services.AddHostedService(p => p.GetRequiredService<StoreSyncService>());
+builder.Services.AddHttpClient(nameof(InstagramClient), c => c.Timeout = TimeSpan.FromSeconds(20));
+builder.Services.AddSingleton<InstagramClient>();
+builder.Services.AddSingleton<InstagramBot>();
+builder.Services.AddHostedService(p => p.GetRequiredService<InstagramBot>());
+builder.Services.AddHttpClient(nameof(TossPaymentsClient), c => c.Timeout = TimeSpan.FromSeconds(30));
 builder.Services.AddSingleton(new AssetVersion(builder.Environment.WebRootPath));
 builder.Services.AddScoped<ApplicationNotifier>();
+builder.Services.AddSingleton<LoveHousekeeping>();
+builder.Services.AddHostedService(p => p.GetRequiredService<LoveHousekeeping>());
+// 다시 켜져도 로그인이 풀리지 않게 서명 열쇠를 저장소에 둬요
+builder.Services.AddDataProtection().PersistKeysToFileSystem(new DirectoryInfo(Path.Combine(dataDir, "private", "keys"))).SetApplicationName("slowblossom");
 ApplicationFormEndpoints.AddRateLimit(builder.Services);
 var sqlite = new SqliteConnectionStringBuilder
 {
     DataSource = dbPath,
-    Cache = SqliteCacheMode.Shared,
     DefaultTimeout = 30
 };
 builder.Services.AddDbContextFactory<AppDbContext>(options =>
@@ -139,7 +159,22 @@ if (!app.Environment.IsDevelopment())
     app.UseExceptionHandler("/Error", createScopeForErrors: true);
 }
 
-app.UseStaticFiles();
+// 손님 화면은 큰 요청을 받을 일이 없어요. 관리자 사진 올리기만 100MB까지
+app.Use((context, next) =>
+{
+    var path = context.Request.Path;
+    if (!HttpMethods.IsGet(context.Request.Method) && !path.StartsWithSegments("/admin")
+        && context.Features.Get<IHttpMaxRequestBodySizeFeature>() is { IsReadOnly: false } size)
+        size.MaxRequestBodySize = path.StartsWithSegments("/love") || path.StartsWithSegments("/login") || path.StartsWithSegments("/ig") ? 1024 * 1024 : 40 * 1024 * 1024;
+    return next();
+});
+
+app.UseStaticFiles(new StaticFileOptions
+{
+    // 주소에 버전(?v=)이 붙은 파일은 바뀌면 주소도 바뀌므로 오래 저장해도 돼요
+    OnPrepareResponse = ctx => ctx.Context.Response.Headers.CacheControl =
+        ctx.Context.Request.Query.ContainsKey("v") ? "public, max-age=31536000, immutable" : "public, max-age=3600"
+});
 var uploadRoot = Path.Combine(dataDir, "uploads");
 Directory.CreateDirectory(uploadRoot);
 app.UseStaticFiles(new StaticFileOptions
@@ -153,7 +188,21 @@ app.UseAntiforgery();
 app.UseSession();
 app.UseAuthentication();
 app.UseAuthorization();
+// 막 켜졌을 때 저장소 준비가 끝날 때까지 잠깐 기다렸다가 보여 줘요 (/ping은 바로 답해요)
+app.Use(async (context, next) =>
+{
+    if (!DatabaseInitializer.Ready.Task.IsCompleted && context.Request.Path != "/ping")
+        await DatabaseInitializer.Ready.Task.WaitAsync(context.RequestAborted);
+    await next();
+});
 app.UseRateLimiter();
+// 관리자가 무언가 저장하면 모아 둔 홈페이지 내용을 새로 읽게 해요
+app.Use(async (context, next) =>
+{
+    await next();
+    if (HttpMethods.IsPost(context.Request.Method) && context.Request.Path.StartsWithSegments("/admin"))
+        SiteContentService.Forget();
+});
 
 app.MapGet("/ping", () => Results.Text("ok", "text/plain"));
 
@@ -1382,6 +1431,7 @@ app.MapPost("/admin/mail-notify/check-now", async (NaverImapMailMonitor mailMoni
 SiteAdminEndpoints.Map(app);
 ApplicationFormEndpoints.Map(app);
 LoveLibraryEndpoints.Map(app);
+LoveHousekeeping.Map(app);
 
 app.MapGet("/img/{width:int}/{file}", async (int width, string file, HttpContext context, SiteImageService images) =>
 {
@@ -1394,6 +1444,11 @@ app.MapGet("/img/{width:int}/{file}", async (int width, string file, HttpContext
     context.Response.Headers.CacheControl = SiteImageService.CacheControl;
     return Results.File(path, "image/webp");
 });
+LoveCoachEndpoints.Map(app);
+LovePayEndpoints.Map(app);
+StoreOrderEndpoints.Map(app);
+InstagramBot.Map(app);
+LoveAdminEndpoints.Map(app);
 
 app.MapRazorComponents<App>();
 
@@ -1414,6 +1469,7 @@ async Task InitializeSiteDataAsync()
         var dbFactory = scope.ServiceProvider.GetRequiredService<IDbContextFactory<AppDbContext>>();
         await using var db = await dbFactory.CreateDbContextAsync();
         await DatabaseInitializer.InitializeAsync(db);
+        await LoveProducts.LoadAsync(db);
         await scope.ServiceProvider.GetRequiredService<ParticipantConsentService>().EnsureSeededAsync(db);
         await scope.ServiceProvider.GetRequiredService<SiteContentService>().EnsureSeededAsync();
         await scope.ServiceProvider.GetRequiredService<EBookStore>().SeedAsync(db, Path.Combine(AppContext.BaseDirectory, "EBookSeed"));
@@ -1423,6 +1479,10 @@ async Task InitializeSiteDataAsync()
     catch (Exception ex)
     {
         app.Logger.LogCritical(ex, "Database initialization failed.");
+    }
+    finally
+    {
+        DatabaseInitializer.Ready.TrySetResult();
     }
 }
 

@@ -336,14 +336,53 @@
             var submit = form.querySelector('button[type="submit"]');
             if (!textarea) return;
 
-            form.querySelectorAll('input[name="status"]').forEach(function (radio) {
-                radio.addEventListener('change', function () {
-                    if (radio.checked && radio.dataset.placeholder)
-                        textarea.placeholder = radio.dataset.placeholder;
-                });
+            // 궁합을 보고 왔으면 상황과 MBTI를 미리 골라 둔다
+            try {
+                var m = JSON.parse(localStorage.getItem('sb-match') || 'null');
+                if (m && !form.querySelector('input[name="mbti"]:checked')) {
+                    form.querySelector('[name="status"]').value = { before: '연애 전', some: '썸 타는 중' }[m.stage] || '연애 중';
+                    [['mbti', m.myMbti], ['partnerMbti', m.partnerMbti]].forEach(function (x) {
+                        var el = form.querySelector('input[name="' + x[0] + '"][value="' + x[1] + '"]');
+                        if (el) el.checked = true;
+                    });
+                }
+            } catch (e) { /* 저장이 막힌 브라우저면 직접 고른다 */ }
+
+            // 한 번에 하나씩 묻는다. 자바스크립트가 안 되면 전부 펼쳐진 채로 쓴다
+            var steps = Array.prototype.slice.call(form.querySelectorAll('[data-step]'));
+            var bar = form.querySelector('[data-love-steps]');
+            var back = form.querySelector('[data-love-back]');
+            var next = form.querySelector('[data-love-next]');
+            var at = 0;
+            var valid = function (step) {
+                if (step.contains(textarea)) {
+                    var n = textarea.value.trim().length;
+                    textarea.setCustomValidity(n > 0 && n < textarea.minLength ? textarea.minLength + '자 이상 적어 주세요. 한두 문장이면 충분해요.' : '');
+                }
+                return Array.prototype.every.call(step.querySelectorAll('input, textarea, select'), function (el) { return el.checkValidity() || (el.reportValidity(), false); });
+            };
+            var show = function (n, move) {
+                at = n;
+                steps.forEach(function (s, i) { s.hidden = i !== n; });
+                bar.hidden = false;
+                bar.querySelector('b').textContent = (n + 1) + ' / ' + steps.length + ' · ' + steps[n].dataset.step;
+                bar.querySelector('span').style.width = (n + 1) * 100 / steps.length + '%';
+                back.hidden = n === 0;
+                next.hidden = n === steps.length - 1;
+                submit.hidden = n !== steps.length - 1;
+                if (move) bar.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            };
+            next.addEventListener('click', function () { if (valid(steps[at])) show(at + 1, true); });
+            back.addEventListener('click', function () { show(at - 1, true); });
+            form.addEventListener('keydown', function (e) {
+                if (e.key === 'Enter' && e.target.tagName === 'INPUT' && at < steps.length - 1) { e.preventDefault(); next.click(); }
             });
+            // 서버가 돌려보낸 뒤에는 비어 있는 첫 칸부터
+            var wrong = steps.findIndex(function (s) { return Array.prototype.some.call(s.querySelectorAll('input, textarea'), function (el) { return !el.checkValidity(); }); });
+            show(form.querySelector('.love-error') ? (wrong < 0 ? steps.length - 2 : wrong) : 0);
 
             textarea.addEventListener('input', function () {
+                textarea.setCustomValidity('');
                 if (count) count.textContent = textarea.value.length;
             });
 
@@ -358,7 +397,7 @@
         window.addEventListener('pageshow', function () {
             document.querySelectorAll('[data-love-survey] button[type="submit"]').forEach(function (b) {
                 b.disabled = false;
-                b.textContent = '전자책 열기';
+                b.textContent = '완료하고 맛보기 열기';
             });
         });
     }

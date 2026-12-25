@@ -1,0 +1,137 @@
+@page "/love/open"
+@layout Layout.LoveLayout
+@attribute [AllowAnonymous]
+@using Microsoft.AspNetCore.Authorization
+@using Microsoft.EntityFrameworkCore
+@using RotationDating.Web.Services.LoveLibrary
+@inject IDbContextFactory<AppDbContext> DbFactory
+@inject IHttpContextAccessor HttpContextAccessor
+@inject StoreSyncService Sync
+
+<PageTitle>내 구매 · 슬로우블러썸</PageTitle>
+<LoveHead Private="@(T is not null)" />
+
+<div class="love">
+    <LoveHeader Active="/love/open" />
+
+    <main class="match">
+        <section class="open-head">
+            <span class="lv-eyebrow">@(_row is null ? "내 구매" : "구매 고마워요")</span>
+            <h1 class="lv-h2">@(_row is null ? "산 것을 다시 열어요" : "거의 다 됐어요")</h1>
+            <p class="lv-lead">@(_row is null ? "스마트스토어에서 결제하면 주문한 번호로 여는 링크를 보내 드려요. 링크를 누르면 바로 열려요." : "아래 내용만 확인하면 바로 열려요. 다음부터는 이 단계 없이 열려요.")</p>
+        </section>
+
+        @if (_row is { HoldReason: not null })
+        {
+            <section class="match-card" role="status">
+                <p class="match-label">AI 코치 첫 이용은 한 번만</p>
+                <p>첫 이용 @(LoveProducts.CoachFirst.PriceText)은 한 사람에 한 번이라 이번 주문은 열리지 않아요. 확인하고 환불해 드릴게요.</p>
+                <p>이어서 물어보고 싶다면 <a href="/love/coach"><u>10회권</u></a>이 있어요.</p>
+            </section>
+        }
+        else if (_row is not null)
+        {
+            <form method="post" action="/love/open/check" class="match-card open-form">
+                @if (ErrorText is not null)
+                {
+                    <p class="love-error" role="alert">@ErrorText</p>
+                }
+                <input type="hidden" name="t" value="@T" />
+                <p class="coach-amount"><span>산 상품</span><strong style="font-size:18px">@LoveProducts.Find(_row.Product)?.OrderName</strong></p>
+                <label class="love-agree">
+                    <input type="checkbox" name="agree" value="1" required />
+                    <span><a href="/love/coach/terms" target="_blank">이용약관·환불 규정</a>을 읽었고, 만 18세 이상이에요. 전자책을 열거나, 리포트를 만들거나, 코치에게 질문하면 환불이 제한된다는 데 동의해요.</span>
+                </label>
+                <button type="submit" class="love-cta">바로 열기</button>
+            </form>
+        }
+
+        @if (_mine.Count > 0)
+        {
+            <section class="match-card coach-mine">
+                <p class="match-label">이 브라우저에서 산 것</p>
+                @foreach (var (url, name, state) in _mine)
+                {
+                    <a class="coach-mine-link" href="@url"><span>@name</span><b>@state</b></a>
+                }
+            </section>
+        }
+
+        @if (_row is null)
+        {
+            <form method="post" action="/love/open/resend" class="match-card open-form">
+                <p class="match-label">링크 다시 받기</p>
+                @if (ErrorText is not null)
+                {
+                    <p class="love-error" role="alert">@ErrorText</p>
+                }
+                @if (Sent == "1")
+                {
+                    <p role="status"><strong>그 번호로 산 상품이 있으면 1~2분 안에 문자가 가요.</strong></p>
+                }
+                @if (Sync.SendsSms)
+                {
+                    <label>주문한 휴대폰 번호
+                        <input name="phone" class="lv-input" type="tel" inputmode="tel" maxlength="16" required autocomplete="tel" placeholder="010-0000-0000" />
+                    </label>
+                    <button type="submit" class="love-cta">문자로 링크 받기</button>
+                }
+                else
+                {
+                    <p>링크를 잃어버렸다면 <a href="https://www.instagram.com/slowblossom.daegu/" target="_blank" rel="noopener noreferrer"><u>인스타그램 DM</u></a>으로 알려 주세요. 다시 보내 드릴게요.</p>
+                }
+            </form>
+        }
+
+        <section class="match-card">
+            <p class="match-label">안 열릴 때</p>
+            <ul class="buy-list">
+                <li>문자는 스마트스토어에서 주문할 때 적은 휴대폰 번호로 가요. 스팸함도 한 번 봐 주세요.</li>
+                <li>환불한 상품은 다시 열리지 않아요.</li>
+                <li>그래도 안 되면 <a href="https://www.instagram.com/slowblossom.daegu/" target="_blank" rel="noopener noreferrer"><u>인스타그램 DM</u></a>으로 알려 주세요.</li>
+            </ul>
+        </section>
+        <CoachSellerInfo />
+    </main>
+</div>
+
+@code {
+    [SupplyParameterFromQuery] public string? Error { get; set; }
+    [SupplyParameterFromQuery] public string? T { get; set; }
+    [SupplyParameterFromQuery] public string? Sent { get; set; }
+
+    private StoreOrder? _row;
+    private readonly List<(string Url, string Name, string State)> _mine = [];
+
+    private string? ErrorText => Error switch
+    {
+        "phone" => "휴대폰 번호를 확인해 주세요.",
+        "agree" => "이용약관과 환불 규정에 동의해 주세요.",
+        "none" => "이 링크로는 열 수 없어요. 환불했거나 주소가 잘못됐을 수 있어요.",
+        "file" => "주문은 확인했는데 책 파일을 준비하고 있어요. 인스타그램 DM으로 알려 주시면 바로 보내 드릴게요.",
+        "rate" => "너무 자주 눌렀어요. 10분 뒤에 다시 해 주세요.",
+        _ => null
+    };
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (HttpContextAccessor.HttpContext is not { } http)
+            return;
+        await using var db = await DbFactory.CreateDbContextAsync();
+        if (T is { Length: 32 })
+            _row = await db.StoreOrders.AsNoTracking().FirstOrDefaultAsync(o => o.OpenToken == T && o.Status == "paid" && o.CanceledAt == null);
+        var buys = LovePayEndpoints.ReadTokens(http, LovePayEndpoints.BuyCookie);
+        var orders = await db.CoachOrders.AsNoTracking()
+            .Where(o => o.Status == "done" && o.AccessToken != null && buys.Contains(o.AccessToken)).OrderByDescending(o => o.Id).ToListAsync();
+        foreach (var o in orders)
+            _mine.Add(($"/love/{o.Product}/{o.AccessToken}", LoveProducts.Find(o.Product)?.OrderName ?? o.Product,
+                o.Product == LoveProducts.Report.Key && o.InputJson is null ? "고민 적기" : "열기"));
+        var passTokens = LovePayEndpoints.ReadTokens(http, LoveCoachEndpoints.PassCookie);
+        var passes = await db.CoachPasses.AsNoTracking().Where(p => passTokens.Contains(p.Token)).OrderByDescending(p => p.Id).ToListAsync();
+        foreach (var p in passes)
+        {
+            var left = p.IsExpired ? 0 : Math.Max(0, p.MaxQuestions - await LoveCoachEndpoints.UsedAsync(db, p.Id));
+            _mine.Add((LoveCoachEndpoints.PageUrl(p.Token), $"AI 연애 고민 코치 (질문 {p.MaxQuestions}회)", $"남은 질문 {left}"));
+        }
+    }
+}

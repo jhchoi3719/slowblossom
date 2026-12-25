@@ -21,7 +21,6 @@ public static class LoveLibraryEndpoints
             .DisableAntiforgery();
         app.MapGet("/love/book/{bookId:int}", ReadBookAsync);
 
-        app.MapGet("/admin/love/export", ExportAsync).RequireAuthorization(Admin);
         app.MapPost("/admin/love/delete", DeleteResponseAsync).RequireAuthorization(Admin).DisableAntiforgery();
         app.MapPost("/admin/ebooks/save", SaveBookAsync).RequireAuthorization(Admin).DisableAntiforgery();
         app.MapPost("/admin/ebooks/toggle", ToggleBookAsync).RequireAuthorization(Admin).DisableAntiforgery();
@@ -60,12 +59,16 @@ public static class LoveLibraryEndpoints
         context.Session.Remove(DraftKey);
         var response = new LoveSurveyResponse
         {
-            Status = input.Status,
+            Status = input.Status.Length == 0 ? LoveSurveyOptions.NoStatus : input.Status,
             Mbti = input.Mbti,
             PartnerMbti = input.PartnerMbti,
             Gender = input.Gender,
             AgeRange = input.AgeRange,
             Concern = input.Concern,
+            Phone = input.Phone,
+            ContentAgreed = form["content"].Count > 0,
+            Source = LoveHousekeeping.Source(form["source"]) is var from && from != "direct" ? from : null,
+            MarketingAgreedAt = input.Phone is null ? null : DateTime.UtcNow,
             Token = Convert.ToHexString(RandomNumberGenerator.GetBytes(16)).ToLowerInvariant()
         };
 
@@ -75,7 +78,14 @@ public static class LoveLibraryEndpoints
             await db.SaveChangesAsync();
         }
 
-        context.Response.Cookies.Append(CookieName, response.Token, new CookieOptions
+        LoveHousekeeping.Count("survey", form["source"]);
+        RememberResponse(context, response.Token);
+        return Results.Redirect($"{PagePath}?opened=1#books");
+    }
+
+    // 이 브라우저가 설문을 마쳤다고 기억해요 (맛보기 전자책을 열 수 있음)
+    public static void RememberResponse(HttpContext context, string token) =>
+        context.Response.Cookies.Append(CookieName, token, new CookieOptions
         {
             HttpOnly = true,
             Secure = context.Request.IsHttps,
@@ -83,9 +93,6 @@ public static class LoveLibraryEndpoints
             MaxAge = TimeSpan.FromDays(180),
             IsEssential = true
         });
-
-        return Results.Redirect($"{PagePath}?opened=1#books");
-    }
 
     public static LoveSurveyInput? TakeDraft(HttpContext context)
     {
@@ -106,10 +113,14 @@ public static class LoveLibraryEndpoints
     private static async Task<IResult> ReadBookAsync(int bookId, HttpContext context, IDbContextFactory<AppDbContext> dbFactory, EBookStore store)
     {
         await using var db = await dbFactory.CreateDbContextAsync();
-        if (await FindResponseAsync(context, db) is null)
+        var isAdmin = context.User.IsInRole(AuthRoles.Admin);
+        if (!isAdmin && await FindResponseAsync(context, db) is null)
             return Results.Redirect($"{PagePath}?error=book#survey");
 
-        var book = await db.EBooks.AsNoTracking().FirstOrDefaultAsync(b => b.Id == bookId && b.IsVisible);
+        var book = await db.EBooks.AsNoTracking().FirstOrDefaultAsync(b => b.Id == bookId && (b.IsVisible || isAdmin));
+        // 유료 책은 결제한 링크(/love/ebook/{token})로만 열려요
+        if (book is { IsPaid: true } && !isAdmin)
+            return Results.Redirect("/love/ebook");
         var path = book is null ? null : store.GetPath(book.FileName);
         if (book is null || path is null)
             return Results.Redirect($"{PagePath}#books");
@@ -121,14 +132,14 @@ public static class LoveLibraryEndpoints
         return Results.File(path, "application/pdf", enableRangeProcessing: true);
     }
 
-    private static async Task<IResult> ExportAsync(IDbContextFactory<AppDbContext> dbFactory)
+    public static async Task<IResult> ExportAsync(IDbContextFactory<AppDbContext> dbFactory)
     {
         await using var db = await dbFactory.CreateDbContextAsync();
         var responses = await db.LoveSurveyResponses.AsNoTracking().OrderByDescending(r => r.Id).ToListAsync();
 
         using var workbook = new XLWorkbook();
         var sheet = workbook.Worksheets.Add("연애 설문");
-        string[] headers = ["번호", "응답 시각", "연애 상황", "내 MBTI", "상대 MBTI", "성별", "나이대", "고민"];
+        string[] headers = ["번호", "응답 시각", "연애 상황", "내 MBTI", "상대 MBTI", "성별", "나이대", "고민", "들어온 곳", "인스타·별명", "휴대폰", "소식 받기 동의"];
         for (var c = 0; c < headers.Length; c++)
             sheet.Cell(1, c + 1).SetValue(headers[c]);
         var header = sheet.Range(1, 1, 1, headers.Length);
@@ -147,11 +158,16 @@ public static class LoveLibraryEndpoints
             sheet.Cell(row, 6).SetValue(r.Gender ?? "");
             sheet.Cell(row, 7).SetValue(r.AgeRange ?? "");
             sheet.Cell(row, 8).SetValue(r.Concern);
+            sheet.Cell(row, 9).SetValue(r.Source ?? "홈페이지");
+            sheet.Cell(row, 10).SetValue(r.Name ?? "");
+            sheet.Cell(row, 11).SetValue(r.Phone ?? "");
+            sheet.Cell(row, 12).SetValue(r.MarketingAgreedAt?.AddHours(9).ToString("yyyy-MM-dd HH:mm") ?? "");
         }
 
         sheet.SheetView.FreezeRows(1);
         sheet.RangeUsed()?.SetAutoFilter();
         sheet.Columns(1, 7).AdjustToContents(6, 20);
+        sheet.Columns(9, 12).AdjustToContents(6, 24);
         sheet.Column(8).Width = 80;
         sheet.Column(8).Style.Alignment.WrapText = true;
 
@@ -213,6 +229,7 @@ public static class LoveLibraryEndpoints
         book.Title = title;
         book.Subtitle = Trim(form["subtitle"].ToString(), 200);
         book.Audience = audience;
+        book.IsPaid = form["paid"] == "1";
         book.Mbti = mbti.Length == 0 ? null : mbti;
         if (int.TryParse(form["sortOrder"], out var sortOrder))
             book.SortOrder = sortOrder;

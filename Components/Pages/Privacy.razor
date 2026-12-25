@@ -1,0 +1,72 @@
+@page "/privacy"
+@layout Layout.LoveLayout
+@attribute [AllowAnonymous]
+@using Microsoft.AspNetCore.Authorization
+@using RotationDating.Web.Services.LoveLibrary
+@inject IConfiguration Configuration
+
+<PageTitle>개인정보 처리방침 · 슬로우블러썸</PageTitle>
+<LoveHead />
+
+<div class="love">
+    <LoveHeader Active="/privacy" />
+    <main class="match coach-terms">
+        <section class="match-card">
+            <h1>개인정보 처리방침</h1>
+            <p>@Get("Name") (이하 "회사")가 운영하는 슬로우블러썸 연애 서재에서 개인정보를 어떻게 다루는지 적었어요. 로테이션 소개팅 신청 정보는 신청할 때 따로 안내하고 동의를 받아요.</p>
+
+            <h3>1. 모으는 정보와 쓰는 곳</h3>
+            <ul>
+                <li><strong>상품 제공:</strong> 주문번호, 주문한 휴대폰 번호, 결제 금액, 네이버 구매자 구분번호, 두 사람의 별명·MBTI·관계, 고민, AI 답변</li>
+                <li><strong>설문과 맛보기:</strong> MBTI, 고민 / 고르신 경우 상대 MBTI, 지금 상황, 성별, 나이대</li>
+                <li><strong>소식 문자:</strong> 따로 동의한 분의 휴대폰 번호</li>
+                <li><strong>인스타그램 DM:</strong> 계정 아이디, 보내 주신 이름·MBTI·질문, 답변</li>
+                <li><strong>방문 통계:</strong> 날짜별 방문·버튼 횟수만 세요. 누구인지는 알 수 없어요.</li>
+            </ul>
+            <p>무료 궁합 테스트에 적은 이름은 서버로 보내지 않고, 다음 화면을 채우려고 이 브라우저에만 남겨요.</p>
+
+            <h3>2. 보관 기간</h3>
+            <ul>
+                <li>코치 대화: 이용 기간이 끝난 뒤 @(LoveHousekeeping.TalkMonths)개월</li>
+                <li>상세 리포트와 그때 적은 고민: 구매 뒤 @(LoveHousekeeping.ReportMonths)개월 (필요하면 PDF로 저장해 두세요)</li>
+                <li>설문, 인스타그램 DM, 소식 문자 번호: @(LoveHousekeeping.SurveyMonths)개월, 또는 그만 받겠다고 하실 때까지</li>
+                <li>주문과 결제 기록: 전자상거래법에 따라 5년, 소비자 불만·분쟁 처리 기록은 3년</li>
+            </ul>
+            <p>기간이 지나면 하루에 한 번 자동으로 지워요. 백업본에 남은 내용은 새 백업으로 바뀌면서 지워져요. AI·콘텐츠 활용에 동의한 설문은 누구인지 알 수 없게 번호와 이름을 지우고 남겨요.</p>
+
+            <h3>3. 맡기는 곳</h3>
+            <ul>
+                <li>Google: AI 답변과 리포트 만들기</li>
+                <li>Render: 서버와 저장소 운영</li>
+                <li>솔라피: 여는 링크 문자 보내기</li>
+                <li>네이버, 토스페이먼츠: 결제. 카드번호는 회사가 받지 않아요.</li>
+                <li>Meta: 인스타그램 DM 주고받기</li>
+            </ul>
+
+            <h3>4. 해외로 보내는 정보</h3>
+            <ul>
+                <li><strong>Google LLC (미국 등 Google 서버가 있는 나라):</strong> 별명·MBTI·관계·고민을 질문할 때 암호화해 보내고, 답변을 만드는 데 써요. 보관 기간은 Google 약관을 따라요. <a href="https://policies.google.com/privacy" target="_blank" rel="noopener">Google 개인정보처리방침</a></li>
+                <li><strong>Render Services, Inc. (싱가포르 서버):</strong> 위 1번의 정보를 이용할 때 암호화해 보내고, 2번의 기간 동안 보관해요. <a href="https://render.com/privacy" target="_blank" rel="noopener">Render 개인정보처리방침</a></li>
+            </ul>
+            <p>원하지 않으면 이용하지 않을 수 있어요. 다만 그 정보가 꼭 필요한 코치, 리포트, 설문 맛보기는 쓸 수 없어요. 무료 궁합 테스트는 그대로 쓸 수 있어요.</p>
+
+            <h3>5. 내 정보 보기, 고치기, 지우기</h3>
+            <p>언제든 아래 연락처로 보기·고치기·지우기·처리 멈추기·동의 취소를 요청할 수 있어요. 인스타그램 DM으로 보낸 내용은 DM에 '삭제'라고 보내면 바로 지워져요. 도움이 필요하면 개인정보침해신고센터(118)에 물어볼 수 있어요.</p>
+
+            <h3>6. 쿠키</h3>
+            <p>산 상품과 설문 완료를 기억하는 데만 써요. 광고용 쿠키는 쓰지 않아요. 브라우저 설정에서 막을 수 있지만, 그러면 산 상품을 다시 열 때 링크가 필요해요.</p>
+
+            <h3>7. 지키는 방법</h3>
+            <p>주고받는 내용은 암호화하고, 운영자 화면에서는 이름과 번호를 가려요. 운영자가 자세히 볼 때는 사유를 적고 기록이 남아요.</p>
+
+            <h3>8. 개인정보 보호책임자</h3>
+            <p>@Get("Owner")@(Get("Phone") is { Length: > 0 } p ? $" · {p}" : "")@(Get("Email") is { Length: > 0 } e ? $" · {e}" : "") · 인스타그램 <a href="https://www.instagram.com/slowblossom.daegu" target="_blank" rel="noopener">@@slowblossom.daegu</a></p>
+            <p class="love-note">시행일 2026년 12월 26일</p>
+        </section>
+        <CoachSellerInfo />
+    </main>
+</div>
+
+@code {
+    private string Get(string key) => Configuration[$"Seller:{key}"] ?? "";
+}

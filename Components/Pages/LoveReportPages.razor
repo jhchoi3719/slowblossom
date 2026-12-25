@@ -1,0 +1,143 @@
+@* 상세 리포트 본문 10쪽. 인쇄(PDF로 저장)하면 rp-page 하나가 A4 한 쪽이 돼요 *@
+@using RotationDating.Web.Services.LoveLibrary
+
+@Page(1, "두 사람 한눈에 보기", @<text>
+    <div class="rp-cover">
+        <p class="rp-names">@Input.MyName <span>@Input.MyMbti</span> × @Input.PartnerName <span>@Input.PartnerMbti</span></p>
+        <p class="rp-score"><b>@_score.Total</b>점</p>
+        @foreach (var (label, value) in new[] { ("대화", _score.Talk), ("갈등 해결", _score.Conflict), ("일상 리듬", _score.Rhythm) })
+        {
+            <div class="rp-bar"><span>@label</span><i><em style="width:@(value)%"></em></i><b>@value</b></div>
+        }
+    </div>
+    <h3>적어 주신 고민</h3>
+    <p class="rp-quote">@Input.Worry</p>
+    <h3>두 사람을 한마디로</h3>
+    <p>@Report.Summary</p>
+    <h3>이 두 사람이라서 좋은 점</h3>
+    <p>@Report.Strength</p>
+</text>)
+
+@Page(2, $"{Input.MyName}님은 이런 사람", Person(Report.Me, Input.MyName, Input.PartnerName))
+@Page(3, $"{Input.PartnerName}님은 이런 사람", Person(Report.Partner, Input.PartnerName, Input.MyName))
+
+@Page(4, "부딪히는 지점 3가지", @<text>
+    @foreach (var (c, i) in Report.Clashes.Select((x, i) => (x, i)))
+    {
+        <div class="rp-block">
+            <h3><span class="rp-no">@(i + 1)</span>@c.Title</h3>
+            <p>@c.Text</p>
+            <p class="rp-before">나오기 쉬운 말 · “@c.Before”</p>
+            <p class="rp-say">이렇게 바꿔 보면 · “@c.Say”</p>
+        </div>
+    }
+</text>)
+
+@Page(5, "지금 고민, 깊이 들여다보기", @<text>
+    <h3>@(Input.MyName)님 마음에서 보면</h3>
+    <p>@Report.Worry.MySide</p>
+    <h3>@(Input.PartnerName)님 쪽에서 보면</h3>
+    <p>@Report.Worry.PartnerSide</p>
+    <h3>오늘부터 이 순서로</h3>
+    @foreach (var (s, i) in Report.Worry.Steps.Select((x, i) => (x, i)))
+    {
+        <p class="rp-step"><span class="rp-no">@(i + 1)</span><span><b>@s.Title</b><br />@s.Text</span></p>
+    }
+    <h3>이렇게 꺼내 보세요</h3>
+    <p class="rp-say">“@Report.Worry.Opening”</p>
+    <h3>피하거나 짧게 답한다면</h3>
+    <p>@Report.Worry.IfReply</p>
+    <h3>이것만은 피해요</h3>
+    <p>@Report.Worry.Avoid</p>
+</text>)
+
+@Page(6, $"{_stage}일 때 많이 하는 고민 ①", Answers(0))
+@Page(7, $"{_stage}일 때 많이 하는 고민 ②", Answers(3))
+
+@Page(8, "다른 시기에 찾아올 고민", @<text>
+    @foreach (var group in _others.Select((o, i) => (o.Stage, o.Question, Answer: Report.OtherAnswers[i])).GroupBy(x => x.Stage))
+    {
+        <h3 class="rp-stage">@LoveCoachService.Stages[group.Key]</h3>
+        @foreach (var x in group)
+        {
+            <div class="rp-block rp-block--small">
+                <p><b>Q. @x.Question</b></p>
+                <p>@x.Answer.Answer @x.Answer.Do</p>
+                <p class="rp-say">“@x.Answer.Line”</p>
+            </div>
+        }
+    }
+</text>)
+
+@Page(9, "4주 실천 계획", @<text>
+    <p>한 번에 다 바꾸려 하지 않아도 돼요. 일주일에 하나씩만 해 보세요.</p>
+    @foreach (var (w, i) in Report.Weeks.Select((x, i) => (x, i)))
+    {
+        <div class="rp-block">
+            <h3><span class="rp-no">@(i + 1)주</span>@w.Title</h3>
+            <p>@w.Text</p>
+            <p class="rp-memo">해 본 날 ______월 ______일 · 어땠나요? ______________________________</p>
+        </div>
+    }
+</text>)
+
+@Page(10, "문장 사전과 체크리스트", @<text>
+    <h3>상황별로 그대로 보낼 문장</h3>
+    <dl class="rp-lines">
+        @foreach (var l in Report.Lines)
+        {
+            <div><dt>@l.When</dt><dd>“@l.Line”</dd></div>
+        }
+    </dl>
+    <h3>둘이 마주 앉아 물어볼 질문</h3>
+    <ol>@foreach (var q in Report.Questions) {<li>@q</li>}</ol>
+    <h3>한 달 뒤 체크리스트</h3>
+    <ul class="rp-checks">@foreach (var c in Report.Checks) {<li>@c</li>}</ul>
+    <p class="rp-fine">AI가 쓴 참고 자료라 틀릴 수 있어요. MBTI는 성향의 경향일 뿐이고, 두 분의 관계는 두 분이 가장 잘 알아요. 무섭거나 위험하다고 느끼면 여성긴급전화 1366, 위급할 때는 112에 연락하세요.</p>
+</text>)
+
+@code {
+    [Parameter, EditorRequired] public ReportInput Input { get; set; } = null!;
+    [Parameter, EditorRequired] public LoveReport Report { get; set; } = null!;
+
+    private LoveScore _score = null!;
+    private string _stage = "";
+    private string[] _worries = [];
+    private List<(string Stage, string Question)> _others = [];
+
+    protected override void OnParametersSet()
+    {
+        _score = LoveScore.Of(Input.MyMbti, Input.PartnerMbti, Input.Stage);
+        _stage = LoveCoachService.Stages[Input.Stage];
+        _worries = LoveWorries.ByStage[Input.Stage];
+        _others = LoveReportService.OtherWorries(Input.Stage);
+    }
+
+    private static RenderFragment Page(int no, string title, RenderFragment body) => @<section class="match-card rp-page @(no == 8 ? "rp-page--dense" : "")">
+        <header class="rp-head"><span>@no</span><h2>@title</h2></header>
+        @body
+        <footer class="rp-foot">SLOW BLOSSOM · 우리 둘 상세 리포트<span>@no / 10</span></footer>
+    </section>;
+
+    private static RenderFragment Person(ReportPerson p, string name, string other) => @<text>
+        <h3>힘이 날 때, 지칠 때</h3><p>@p.Charge</p>
+        <h3>대화할 때</h3><p>@p.Talk</p>
+        <h3>다퉜을 때</h3><p>@p.Conflict</p>
+        <h3>애정을 표현하는 방식</h3><p>@p.Love</p>
+        <h3>서운해지는 순간</h3><p>@p.Hurt</p>
+        <div class="rp-tip"><b>@(other)님이 해 주면 좋은 것</b><p>@p.Tip</p></div>
+    </text>;
+
+    private RenderFragment Answers(int from) => @<text>
+        @for (var i = from; i < from + 3; i++)
+        {
+            var a = Report.StageAnswers[i];
+            <div class="rp-block">
+                <h3>Q. @_worries[i]</h3>
+                <p>@a.Answer</p>
+                <p><b>이번 주에 해 볼 것</b> @a.Do</p>
+                <p class="rp-say">“@a.Line”</p>
+            </div>
+        }
+    </text>;
+}

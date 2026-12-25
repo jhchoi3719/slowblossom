@@ -1,0 +1,18 @@
+@* 가린 정보를 보려면 사유를 적어요. 누가 언제 왜 봤는지 남아요 *@
+<details class="ops-reveal">
+    <summary>@Label</summary>
+    <form method="post" action="@Action">
+        @if (Target is not null)
+        {
+            <input type="hidden" name="target" value="@Target" />
+        }
+        <input name="reason" class="input" minlength="2" maxlength="100" required placeholder="보는 사유 (예: 환불 문의 확인)" aria-label="보는 사유" autocomplete="off" />
+        <button type="submit" class="btn btn-sm btn-secondary">확인</button>
+    </form>
+</details>
+
+@code {
+    [Parameter] public string? Target { get; set; }
+    [Parameter] public string Label { get; set; } = "자세히 보기";
+    [Parameter] public string Action { get; set; } = "/admin/love/ops/view";
+}

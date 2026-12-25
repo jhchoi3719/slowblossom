@@ -9,6 +9,7 @@ public static class LoveSurveyOptions
     public const string Dating = "연애 중";
     public const string Common = "공통";
     public const string UnknownMbti = "모름";
+    public const string NoStatus = "선택 안 함";
 
     public const int ConcernMinLength = 10;
     public const int ConcernMaxLength = 1000;
@@ -47,6 +48,8 @@ public sealed class LoveSurveyInput
     public string? AgeRange { get; set; }
     public string Concern { get; set; } = "";
     public bool Agree { get; set; }
+    public string? Phone { get; set; }
+    public bool Marketing { get; set; }
     public string? Website { get; set; }
 
     public static LoveSurveyInput FromForm(IFormCollection form) => new()
@@ -58,6 +61,8 @@ public sealed class LoveSurveyInput
         AgeRange = Blank(form["ageRange"].ToString().Trim()),
         Concern = form["concern"].ToString().Replace("\r\n", "\n").Trim(),
         Agree = form["agree"].ToString() is "on" or "true",
+        Phone = Blank(new string(form["phone"].ToString().Where(char.IsAsciiDigit).ToArray())),
+        Marketing = form["marketing"].ToString() is "on" or "true",
         Website = Blank(form["website"].ToString())
     };
 
@@ -69,7 +74,7 @@ public static class LoveSurveyValidator
     // 문제가 없으면 null, 있으면 화면에 보여줄 오류 코드
     public static string? Validate(LoveSurveyInput input)
     {
-        if (!LoveSurveyOptions.Statuses.Contains(input.Status))
+        if (input.Status.Length > 0 && !LoveSurveyOptions.Statuses.Contains(input.Status))
             return "status";
         if (!IsMbtiOrUnknown(input.Mbti))
             return "mbti";
@@ -85,6 +90,10 @@ public static class LoveSurveyValidator
             return "concern-long";
         if (!input.Agree)
             return "agree";
+        if (input.Phone is { } phone && (phone.Length is < 10 or > 11 || !phone.StartsWith("01")))
+            return "phone";
+        if (input.Phone is not null && !input.Marketing)
+            return "marketing";
         return null;
     }
 
@@ -96,6 +105,8 @@ public static class LoveSurveyValidator
         "concern-short" => $"고민을 {LoveSurveyOptions.ConcernMinLength}자 이상 적어 주세요. 한두 문장이면 충분해요.",
         "concern-long" => $"고민은 {LoveSurveyOptions.ConcernMaxLength}자까지 적을 수 있어요.",
         "agree" => "답변 활용 동의에 체크해 주세요.",
+        "phone" => "휴대폰 번호를 확인해 주세요. 안 적어도 맛보기는 열려요.",
+        "marketing" => "번호를 남기려면 소식 받기 동의에 체크해 주세요. 번호를 지우면 그냥 열 수 있어요.",
         "rate" => "잠시 후 다시 시도해 주세요.",
         "book" => "설문을 마치면 전자책을 열 수 있어요.",
         _ => "입력 내용을 다시 확인해 주세요."

@@ -18,6 +18,9 @@ public class EBook
     // {DATA_DIR}/private/ebooks 안의 파일 이름
     public string FileName { get; set; } = "";
 
+    // 유료 책은 결제한 사람만 열 수 있어요. 무료 책은 맛보기(5쪽)만 올려요
+    public bool IsPaid { get; set; }
+
     public int SortOrder { get; set; }
 
     public bool IsVisible { get; set; } = true;

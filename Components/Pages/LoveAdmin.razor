@@ -20,6 +20,8 @@
     <div class="member-toolbar">
         <a class="btn btn-sm @(IsBooks ? "btn-secondary" : "btn-primary")" href="/admin/love">설문 답변 @_total</a>
         <a class="btn btn-sm @(IsBooks ? "btn-primary" : "btn-secondary")" href="/admin/love?tab=books">전자책 @_books.Count</a>
+        <a class="btn btn-sm btn-secondary" href="/admin/love/leads">인스타 손님</a>
+        <a class="btn btn-sm btn-secondary" href="/admin/love/coach">운영(주문·매출·가격)</a>
     </div>
 
     @if (!IsBooks)
@@ -62,7 +64,7 @@
             {
                 <a class="btn btn-sm btn-secondary" href="/admin/love">필터 해제</a>
             }
-            <a class="btn btn-sm btn-primary" href="/admin/love/export">엑셀 받기</a>
+            <RevealForm Action="/admin/love/ops/export" Label="엑셀 받기 (번호 포함)" />
         </div>
 
         @if (_responses.Count == 0)
@@ -84,6 +86,11 @@
                         @if (r.Gender is not null || r.AgeRange is not null)
                         {
                             <span class="member-meta">@(r.Gender is null ? "" : r.Gender + "성") @r.AgeRange</span>
+                        }
+                        @if (r.Source is not null || r.Phone is not null)
+                        {
+                            <span class="member-meta">@r.Source @(r.Name is null ? "" : Mask.Name(r.Name)) @(r.Phone is null ? "" : "· 소식 받기 " + Mask.Phone(r.Phone))</span>
+                            <RevealForm Target="@($"survey:{r.Id}")" />
                         }
                         <span class="member-meta love-admin-time">@r.CreatedAt.ToLocalTime().ToString("M/d HH:mm")</span>
                     </div>
@@ -121,7 +128,7 @@
             <section class="card love-admin-form @(book.IsVisible ? "" : "is-hidden")">
                 <div class="love-admin-book-head">
                     <h2>@book.Title</h2>
-                    <span class="member-meta">@(book.IsVisible ? "공개 중" : "숨김") · 순서 @book.SortOrder</span>
+                    <span class="member-meta">@(book.IsPaid ? $"유료 {LoveProducts.EBook.PriceText}" : "무료 맛보기") · @(book.IsVisible ? "공개 중" : "숨김") · 순서 @book.SortOrder</span>
                 </div>
                 @BookForm(book)
                 <div class="love-admin-actions">
@@ -246,6 +253,10 @@
         <label class="field">
             <span>@(book is null ? "PDF 파일" : "PDF 바꾸기 (선택)")</span>
             <input class="input" type="file" name="file" accept="application/pdf,.pdf" required="@(book is null)" />
+        </label>
+        <label>
+            <input type="checkbox" name="paid" value="1" checked="@(book?.IsPaid == true)" />
+            유료 전체본 (@LoveProducts.EBook.PriceText) — 체크하면 결제한 사람만 열 수 있어요. 무료 책에는 맛보기 5쪽 PDF만 올려 주세요.
         </label>
         <button type="submit" class="btn btn-primary">@(book is null ? "올리기" : "저장")</button>
     </form>;

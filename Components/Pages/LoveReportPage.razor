@@ -1,0 +1,199 @@
+@page "/love/report"
+@page "/love/report/{Token}"
+@layout Layout.LoveLayout
+@attribute [AllowAnonymous]
+@using System.Text.Json
+@using Microsoft.AspNetCore.Authorization
+@using Microsoft.EntityFrameworkCore
+@using RotationDating.Web.Services.LoveLibrary
+@inject IDbContextFactory<AppDbContext> DbFactory
+@inject IHttpContextAccessor HttpContextAccessor
+@inject AssetVersion Assets
+
+<PageTitle>우리 둘 상세 리포트 · 슬로우블러썸</PageTitle>
+<LoveHead Private="@(Token is not null)" />
+
+<div class="love">
+    <LoveHeader Active="/love/report" />
+
+    <main class="match">
+        @if (_needInput)
+        {
+            <section class="love-hero match-hero has-photo is-report">
+                <p class="love-eyebrow">우리 둘 상세 리포트</p>
+                <h1>주문을 확인했어요.<br />두 사람 이야기를 적어 주세요</h1>
+                <p class="love-lead">적어 주시면 20~40초에 두 분만의 10쪽 리포트를 만들어 드려요. 한 번 만들면 바꿀 수 없으니 천천히 적어 주세요.</p>
+            </section>
+            <form class="match-card match-form coach-price" data-report-input="/love/report/@Token/input">
+                @ReportFields
+                <label class="love-agree">
+                    <input type="checkbox" required />
+                    <span>리포트를 만들면 환불되지 않고, 적은 내용은 리포트를 만들기 위해 Google Gemini로 보내진다는 데 동의해요.</span>
+                </label>
+                <button type="submit" class="love-cta">리포트 만들기</button>
+                <p class="love-error" role="alert" data-input-error hidden></p>
+                <p class="love-note">실명·연락처 같은 개인정보는 적지 말아 주세요.</p>
+            </form>
+        }
+        else if (Token is not null && _input is null)
+        {
+            <section class="love-hero match-hero has-photo is-report">
+                <p class="love-eyebrow">우리 둘 상세 리포트</p>
+                <h1>링크를 찾을 수 없어요</h1>
+                <p class="love-lead">받으신 주소가 맞는지 확인해 주세요. 그래도 안 되면 인스타그램 DM으로 문의해 주세요.</p>
+            </section>
+        }
+        else if (_input is not null)
+        {
+            <section class="love-hero match-hero has-photo is-report">
+                <p class="love-eyebrow">우리 둘 상세 리포트</p>
+                <h1>@(_input.MyName)님 × @(_input.PartnerName)님</h1>
+                <p class="love-lead">@_input.MyMbti · @_input.PartnerMbti · @LoveCoachService.Stages.GetValueOrDefault(_input.Stage)</p>
+            </section>
+            @if (Paid == "1")
+            {
+                <section class="match-card coach-paid" role="status"><p><strong>결제가 끝났어요. 고마워요!</strong></p></section>
+            }
+
+            @if (_report is null)
+            {
+                <section class="match-card match-loading" data-report-make="/love/report/@Token/make" aria-live="polite">
+                    <div class="match-loading-heart" aria-hidden="true">♥</div>
+                    <p data-report-status>두 분만의 10쪽 리포트를 쓰고 있어요. 20~40초 정도 걸려요.</p>
+                    <button type="button" class="love-cta" data-report-retry hidden>다시 만들기 (무료)</button>
+                </section>
+            }
+            else
+            {
+                <LoveReportPages Input="_input" Report="_report" />
+                <section class="match-card coach-keep">
+                    <p><strong>이 링크로 다시 볼 수 있어요.</strong> 잃어버리지 않게 저장해 두세요.</p>
+                    <button type="button" class="love-book-btn is-ghost" data-copy-link>링크 복사</button>
+                    <button type="button" class="love-book-btn is-ghost" data-print>PDF로 저장</button>
+                </section>
+                <p class="love-note coach-fine">AI가 쓴 참고 자료라 틀릴 수 있어요. 두 분의 관계는 두 분이 가장 잘 알아요.</p>
+            }
+        }
+        else
+        {
+            <section class="love-hero match-hero has-photo is-report">
+                <p class="love-eyebrow">우리 둘 상세 리포트</p>
+                <h1>우리 고민까지 넣은<br />두 사람만의 리포트</h1>
+                <p class="love-lead">@LoveProducts.Report.Copy</p>
+            </section>
+
+            @foreach (var token in _mine)
+            {
+                <section class="match-card coach-mine">
+                    <a class="coach-mine-link" href="/love/report/@token"><span>최근에 만든 리포트가 있어요</span><b>열기</b></a>
+                </section>
+            }
+
+            <section class="match-card">
+                <p class="match-label">담기는 내용</p>
+                <ul class="buy-list">
+                    <li>1쪽 · 두 사람 한눈에 보기와 궁합 점수</li>
+                    <li>2~3쪽 · 각자의 충전, 대화, 다툼, 애정 표현, 서운한 순간</li>
+                    <li>4쪽 · 부딪히는 지점 3가지와 바꿔 말하기</li>
+                    <li>5쪽 · 적어 주신 고민 깊이 보기: 양쪽 마음, 할 일 순서, 꺼낼 말</li>
+                    <li>6~7쪽 · 지금 시기에 많이 하는 고민 6가지와 두 분에게 맞춘 답</li>
+                    <li>8쪽 · 다른 시기에 찾아올 고민 6가지와 답</li>
+                    <li>9쪽 · 4주 실천 계획</li>
+                    <li>10쪽 · 상황별 문장 8개, 서로 물어볼 질문, 한 달 뒤 체크리스트</li>
+                </ul>
+                <p class="match-label">예시 · 지수님(ISTP)과 현우님(ESTP)</p>
+                <p><b>"다음에 얘기하자"의 '다음'이 없어요.</b> 지수님은 해결할 준비를 마치고 꺼냈는데, 현우님은 분위기를 깨기 싫어 미루고, 그 '다음'이 날짜 없이 사라져요.</p>
+                <p class="coach-q">“지금 당장 끝내자는 게 아니라, 일요일에 20분만 같이 정리해 보자.”</p>
+            </section>
+
+            <section class="match-card">
+                <p class="match-label">무료 궁합과 무엇이 다른가요?</p>
+                <p><b>무료 궁합</b>은 MBTI로 보는 점수와 짧은 풀이예요. <b>상세 리포트</b>는 적어 주신 고민을 읽고 두 분의 이야기로 새로 써요.</p>
+                <p class="match-label">시기별로 이런 고민에 답해요</p>
+                @foreach (var (key, label) in LoveCoachService.Stages)
+                {
+                    <p><b>@label</b><br />@LoveWorries.ByStage[key][0]<br />@LoveWorries.ByStage[key][1]</p>
+                }
+            </section>
+
+            <section class="match-card coach-price match-form">
+                <p class="coach-amount"><span>맞춤 리포트 10쪽</span><strong>@LoveProducts.Report.PriceText</strong></p>
+                <LovePayForm Product="LoveProducts.Report" Error="@Error"
+                             Button="@($"{LoveProducts.Report.PriceText} 결제하고 리포트 받기")"
+                             Buy="@($"스마트스토어에서 바로 결제 · {LoveProducts.Report.PriceText}")"
+                             Agree="결제하면 리포트를 바로 만들기 때문에 환불되지 않는다는 데 동의해요. 적은 내용은 리포트를 만들기 위해 Google Gemini로 보내져요.">
+                    <Fields>
+                        @ReportFields
+                    </Fields>
+                </LovePayForm>
+                <p class="love-note">실명·연락처 같은 개인정보는 적지 말아 주세요.</p>
+            </section>
+        }
+        <CoachSellerInfo />
+    </main>
+</div>
+
+<script src="@Assets.Url("love-coach.js")"></script>
+
+@code {
+    [Parameter] public string? Token { get; set; }
+    [SupplyParameterFromQuery] public string? Error { get; set; }
+    [SupplyParameterFromQuery] public string? Paid { get; set; }
+
+    private ReportInput? _input;
+    private LoveReport? _report;
+    private bool _needInput;
+    private List<string> _mine = [];
+
+    protected override async Task OnParametersSetAsync()
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        if (Token is not null)
+        {
+            var order = await LovePayEndpoints.OwnedAsync(db, Token, LoveProducts.Report);
+            _needInput = order is { InputJson: null };
+            if (order?.InputJson is not null)
+                _input = JsonSerializer.Deserialize<ReportInput>(order.InputJson);
+            if (order?.ResultJson is not null)
+                _report = JsonSerializer.Deserialize<LoveReport>(order.ResultJson);
+            return;
+        }
+        var tokens = LovePayEndpoints.ReadTokens(HttpContextAccessor.HttpContext!, LovePayEndpoints.BuyCookie);
+        _mine = await db.CoachOrders.Where(o => o.Status == "done" && o.Product == LoveProducts.Report.Key
+                                                && o.AccessToken != null && tokens.Contains(o.AccessToken))
+            .OrderByDescending(o => o.Id).Select(o => o.AccessToken!).Take(1).ToListAsync();
+    }
+
+    private static RenderFragment ReportFields => @<div data-match-fill>
+        <fieldset>
+            <legend>나</legend>
+            <label>이름 (별명도 괜찮아요)<input name="myName" maxlength="@LoveCoachService.MaxNameLength" required autocomplete="off" /></label>
+            <label>MBTI<select name="myMbti" class="love-select" required>@MbtiOptions</select></label>
+        </fieldset>
+        <fieldset>
+            <legend>그 사람</legend>
+            <label>이름 (별명도 괜찮아요)<input name="partnerName" maxlength="@LoveCoachService.MaxNameLength" required autocomplete="off" /></label>
+            <label>MBTI<select name="partnerMbti" class="love-select" required>@MbtiOptions</select></label>
+        </fieldset>
+        <label>지금 우리 사이
+            <select name="stage" class="love-select" required>
+                @foreach (var (key, label) in LoveCoachService.Stages)
+                {
+                    <option value="@key" selected="@(key == "dating")">@label</option>
+                }
+            </select>
+        </label>
+        <label>요즘 고민 한 줄
+            <textarea name="worry" class="love-textarea" rows="3" minlength="5" maxlength="@ReportInput.MaxWorryLength" required
+                      placeholder="예) 문제를 해결하자고 하면 자꾸 다음에 얘기하자고 해요."></textarea>
+        </label>
+    </div>;
+
+    private static readonly RenderFragment MbtiOptions = @<text>
+        <option value="">골라 주세요</option>
+        @foreach (var t in LoveCoachService.MbtiTypes)
+        {
+            <option value="@t">@t</option>
+        }
+    </text>;
+}

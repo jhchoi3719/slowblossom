@@ -9,6 +9,13 @@ namespace RotationDating.Web.Services;
 // 원본(/uploads/site)은 그대로 두고, 줄인 사본은 {DATA_DIR}/cache/img/{폭}/ 에 한 번만 만든다.
 public sealed class SiteImageService
 {
+    // 홈페이지에서 쓰는 사진 형식만 읽어요. TIFF 등은 부품의 보안 문제(GHSA-v76p-62qx-wwq2)가 있어 아예 열지 않아요
+    private static readonly Configuration PhotoFormats = new(
+        new SixLabors.ImageSharp.Formats.Jpeg.JpegConfigurationModule(),
+        new SixLabors.ImageSharp.Formats.Png.PngConfigurationModule(),
+        new SixLabors.ImageSharp.Formats.Gif.GifConfigurationModule(),
+        new WebpConfigurationModule());
+
     public const int Thumb = 640;
     public const int Large = 1600;
     public static readonly int[] Widths = [Thumb, Large];
@@ -75,7 +82,7 @@ public sealed class SiteImageService
             Directory.CreateDirectory(Path.GetDirectoryName(target)!);
             var temp = target + ".tmp";
             // 큰 JPEG는 디코딩 단계에서부터 작게 읽어 메모리를 아낀다 (세로 사진도 폭 기준이 되도록 높이는 넉넉히)
-            var options = new DecoderOptions { TargetSize = new Size(width, width * 3) };
+            var options = new DecoderOptions { Configuration = PhotoFormats, TargetSize = new Size(width, width * 3) };
             using (var image = await Image.LoadAsync(options, source, token))
             {
                 image.Mutate(x => x.AutoOrient());

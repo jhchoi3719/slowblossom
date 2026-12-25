@@ -2,31 +2,15 @@
 @layout Layout.LoveLayout
 @attribute [AllowAnonymous]
 @using Microsoft.AspNetCore.Authorization
+@using RotationDating.Web.Services.LoveLibrary
 @inject AssetVersion Assets
+@inject IConfiguration Configuration
 
 <PageTitle>MBTI 연애 궁합 테스트 · 슬로우블러썸</PageTitle>
-<HeadContent>
-    <meta name="description" content="나와 그 사람의 이름과 MBTI로 보는 연애 궁합 점수, 연애 스타일, 관계를 위한 노력 2가지" />
-    <meta property="og:title" content="MBTI 연애 궁합 테스트 · 슬로우블러썸" />
-    <meta property="og:description" content="이름과 MBTI만 넣으면 두 사람의 궁합 점수와 연애 스타일을 알려드려요." />
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Gowun+Batang:wght@400;700&display=swap" />
-    <link rel="stylesheet" href="@Assets.Url("love.css")" />
-</HeadContent>
+<LoveHead ShareTitle="MBTI 연애 궁합 테스트 · 슬로우블러썸" Description="이름과 MBTI만 넣으면 두 사람의 궁합 점수와 연애 스타일을 알려드려요." />
 
 <div class="love">
-    <header class="love-top">
-        <a href="/love" class="love-brand">SLOW BLOSSOM</a>
-        <a href="https://www.instagram.com/slowblossom.daegu/" class="love-insta" target="_blank" rel="noopener noreferrer">
-            <svg viewBox="0 0 24 24" aria-hidden="true">
-                <rect x="3.5" y="3.5" width="17" height="17" rx="5" />
-                <circle cx="12" cy="12" r="4" />
-                <circle cx="17.2" cy="6.8" r="0.9" fill="currentColor" stroke="none" />
-            </svg>
-            <span>@@slowblossom.daegu</span>
-        </a>
-    </header>
+    <LoveHeader Active="/love/match" />
 
     <main class="match">
         <section class="love-hero match-hero">
@@ -48,7 +32,7 @@
             <div class="match-step" data-step="1" hidden>
                 <p class="match-q-no">2 / 5</p>
                 <h2><span data-name="me"></span>님의 MBTI는?</h2>
-                <div class="match-types">@TypeRadios("myType")</div>
+                <div class="match-types" role="radiogroup" aria-label="내 MBTI">@TypeRadios("myType")</div>
             </div>
 
             <div class="match-step" data-step="2" hidden>
@@ -61,21 +45,22 @@
             <div class="match-step" data-step="3" hidden>
                 <p class="match-q-no">4 / 5</p>
                 <h2><span data-name="you"></span>님의 MBTI는?</h2>
-                <div class="match-types">@TypeRadios("yourType")</div>
+                <div class="match-types" role="radiogroup" aria-label="그 사람 MBTI">@TypeRadios("yourType")</div>
             </div>
 
             <div class="match-step" data-step="4" hidden>
                 <p class="match-q-no">5 / 5</p>
                 <h2>지금 두 사람은<br />어떤 사이예요?</h2>
-                <div class="match-stages">
+                <div class="match-stages" role="radiogroup" aria-label="지금 두 사람 사이">
                     <label><input type="radio" name="stage" value="before" /><span><b>아직 잘 모르는 사이</b><small>곧 만나거나, 막 알게 됐어요</small></span></label>
                     <label><input type="radio" name="stage" value="some" /><span><b>썸 타는 중</b><small>서로 호감은 있는데 아직 애매해요</small></span></label>
                     <label><input type="radio" name="stage" value="dating" /><span><b>연애 중</b><small>이미 사귀고 있어요</small></span></label>
+                    <label><input type="radio" name="stage" value="prep" /><span><b>결혼 준비 중</b><small>결혼을 약속했거나 준비하고 있어요</small></span></label>
                 </div>
             </div>
 
             <button type="button" class="match-back" hidden>← 이전</button>
-            <p class="match-privacy">입력한 이름은 저장하거나 보내지 않아요. 이 화면에서만 쓰여요.</p>
+            <p class="match-privacy">이름은 서버로 보내지 않아요. 다음 화면을 채우려고 이 브라우저에만 남겨요.</p>
         </form>
 
         <div id="match-loading" class="match-card match-loading" hidden aria-live="polite">
@@ -83,7 +68,8 @@
             <p></p>
         </div>
 
-        <section id="match-result" class="match-result" aria-live="polite" hidden></section>
+        <section id="match-result" class="match-result"
+                 data-report="@LoveProducts.Report.PriceText" data-report-url="@(StoreOrderEndpoints.BuyUrl(Configuration, LoveProducts.Report) ?? "/love/report")" data-ebook="@LoveProducts.EBook.PriceText" data-coach="@LoveProducts.CoachFirst.PriceText" aria-live="polite" hidden></section>
     </main>
 </div>
 

@@ -1,0 +1,117 @@
+@page "/love/ebook"
+@page "/love/ebook/{Token}"
+@layout Layout.LoveLayout
+@attribute [AllowAnonymous]
+@using Microsoft.AspNetCore.Authorization
+@using Microsoft.EntityFrameworkCore
+@using RotationDating.Web.Services.LoveLibrary
+@inject IDbContextFactory<AppDbContext> DbFactory
+@inject IHttpContextAccessor HttpContextAccessor
+@inject EBookStore Store
+@inject AssetVersion Assets
+
+<PageTitle>MBTI 연애 가이드 전체본 · 슬로우블러썸</PageTitle>
+<LoveHead Private="@(Token is not null)" />
+
+<div class="love">
+    <LoveHeader Active="/love/ebook" />
+
+    <main class="match">
+        @if (Token is not null && _owned is null)
+        {
+            <section class="love-hero match-hero has-photo is-ebook">
+                <p class="love-eyebrow">MBTI 연애 가이드</p>
+                <h1>링크를 찾을 수 없어요</h1>
+                <p class="love-lead">받으신 주소가 맞는지 확인해 주세요. 환불한 책은 다시 열 수 없어요. 그래도 안 되면 인스타그램 DM으로 문의해 주세요.</p>
+            </section>
+        }
+        else if (_owned is not null)
+        {
+            <section class="love-hero match-hero has-photo is-ebook">
+                <p class="love-eyebrow">내 전자책</p>
+                <h1>MBTI 연애 가이드<br />전체본</h1>
+            </section>
+            @if (Paid == "1")
+            {
+                <section class="match-card coach-paid" role="status"><p><strong>결제가 끝났어요. 고마워요!</strong></p></section>
+            }
+            <section class="match-card coach-keep">
+                <p><strong>이 링크로 언제든 다시 읽을 수 있어요.</strong> 잃어버리지 않게 지금 저장해 두세요.</p>
+                <button type="button" class="love-book-btn is-ghost" data-copy-link>링크 복사</button>
+            </section>
+            <section class="match-card coach-price">
+                @if (Error == "file")
+                {
+                    <p class="love-error" role="alert">책 파일을 찾지 못했어요. 인스타그램 DM으로 알려 주시면 바로 보내 드릴게요.</p>
+                }
+                <p>PDF 125쪽이에요. 쪽마다 구매자 표시(주문번호와 휴대폰 뒷자리)가 들어가 있으니 다른 사람에게 나눠 주지 마세요. 휴대폰에서는 열린 화면의 공유 버튼으로 저장할 수 있어요.</p>
+                <a class="love-cta" href="/love/ebook/@Token/file" target="_blank" rel="noopener">전자책 열기</a>
+                @if (_owned.OpenedAt is null)
+                {
+                    <p class="love-note">책을 한 번 열면 환불되지 않아요.</p>
+                }
+            </section>
+        }
+        else
+        {
+            <section class="love-hero match-hero has-photo is-ebook">
+                <p class="love-eyebrow">PDF 전자책 · 125쪽</p>
+                <h1>그 사람은 왜 저럴까,<br />16가지 유형으로 읽기</h1>
+                <p class="love-lead">@LoveProducts.EBook.Copy</p>
+            </section>
+
+            @foreach (var token in _mine)
+            {
+                <section class="match-card coach-mine">
+                    <a class="coach-mine-link" href="/love/ebook/@token"><span>이미 산 전자책이 있어요</span><b>열기</b></a>
+                </section>
+            }
+
+            <section class="match-card coach-price">
+                <p class="match-label">담긴 내용</p>
+                <ul class="buy-list">
+                    <li>네 글자의 뜻과 16가지 유형, '혹시 내 얘기?' 장면</li>
+                    <li>연애 전: 짝사랑, 소개팅 첫 30분, 고백 문장</li>
+                    <li>연애 중: 연락, 애정 표현, 갈등 3단계, 조합 10가지</li>
+                    <li>결정 미루기 · 데이트 비용 · 질투 · 권태기</li>
+                    <li>연애 후: 이별 후 30일, 재회 판단 체크리스트</li>
+                    <li>결혼 준비와 결혼 후: 돈, 양가 가족, 육아 분담</li>
+                    <li>부록: 상황별 문장 사전과 체크리스트 모음</li>
+                </ul>
+                <p class="coach-amount"><span>PDF 125쪽</span><strong>@LoveProducts.EBook.PriceText</strong></p>
+                <LovePayForm Product="LoveProducts.EBook" Ready="_forSale" Error="@Error"
+                             Button="@($"{LoveProducts.EBook.PriceText} 결제하고 읽기")"
+                             Agree="결제 후 전자책을 열면 환불되지 않는다는 데 동의해요." />
+                <p class="love-note"><a href="/love#books">맛보기 5쪽 먼저 읽기 →</a></p>
+            </section>
+        }
+        <CoachSellerInfo />
+    </main>
+</div>
+
+<script src="@Assets.Url("love-coach.js")"></script>
+
+@code {
+    [Parameter] public string? Token { get; set; }
+    [SupplyParameterFromQuery] public string? Error { get; set; }
+    [SupplyParameterFromQuery] public string? Paid { get; set; }
+
+    private CoachOrder? _owned;
+    private bool _forSale;
+    private List<string> _mine = [];
+
+    protected override async Task OnParametersSetAsync()
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        if (Token is not null)
+        {
+            _owned = await LovePayEndpoints.OwnedAsync(db, Token, LoveProducts.EBook);
+            return;
+        }
+        _forSale = await LovePayEndpoints.PaidBookAsync(db, Store) is not null;
+        var tokens = LovePayEndpoints.ReadTokens(HttpContextAccessor.HttpContext!, LovePayEndpoints.BuyCookie);
+        _mine = await db.CoachOrders.Where(o => o.Status == "done" && o.Product == LoveProducts.EBook.Key
+                                                && o.AccessToken != null && tokens.Contains(o.AccessToken))
+            .OrderByDescending(o => o.Id).Select(o => o.AccessToken!).Take(1).ToListAsync();
+    }
+}

@@ -1,0 +1,101 @@
+@page "/admin/love/view/{LogId:int}"
+@attribute [Authorize(Roles = "Admin")]
+@using System.Text.Json
+@using Microsoft.AspNetCore.Authorization
+@using Microsoft.EntityFrameworkCore
+@using RotationDating.Web.Services.LoveLibrary
+@inject IDbContextFactory<AppDbContext> DbFactory
+@inject StoreSyncService Sync
+
+<PageTitle>개인정보 열람</PageTitle>
+
+<div class="page">
+    <header class="page-header">
+        <a href="/admin/love/coach" class="back-link">← 운영 화면</a>
+        <h1>자세히 보기</h1>
+        <p class="subtitle">@(_log is null ? "볼 수 있는 시간이 지났어요. 사유를 다시 적어 주세요." : $"사유: {_log.Note} · {_log.CreatedAt.AddHours(9):MM-dd HH:mm} 기록됨 · 10분 뒤 닫혀요")</p>
+    </header>
+    @if (_log is not null)
+    {
+        <section class="card love-admin-form">
+            @if (_order is { } o)
+            {
+                <p><b>@(LoveProducts.Find(o.Product)?.OrderName)</b></p>
+                <p>주문번호 @o.OrderNo<br />휴대폰 @(o.Phone ?? "없음")<br />낸 돈 @(o.Amount?.ToString("N0"))원</p>
+                @if (o.OpenToken is not null && o.CanceledAt is null)
+                {
+                    <label>여는 링크 <input readonly class="input" style="width:100%" value="@Sync.OpenUrl(o)" onclick="this.select()" /></label>
+                }
+            }
+            else if (_pass is { } p)
+            {
+                <p><b>@(p.Label ?? "(메모 없음)")</b></p>
+                <label>질문권 링크 <input readonly class="input" style="width:100%" value="@(Sync.SiteUrl + LoveCoachEndpoints.PageUrl(p.Token))" onclick="this.select()" /></label>
+                @foreach (var q in _questions)
+                {
+                    <p style="margin-top:18px">@(q.IsSafety ? "⚠ 위기 표현 · " : "")<b>@q.MyName (@q.MyMbti) × @q.PartnerName (@q.PartnerMbti) · @LoveCoachService.Stages.GetValueOrDefault(q.Stage)</b> <small>@q.CreatedAt.AddHours(9).ToString("MM-dd HH:mm")</small><br />Q. @q.Question</p>
+                    <p style="white-space:pre-wrap">A. @q.Answer</p>
+                }
+            }
+            else if (_report is { } r)
+            {
+                <p><b>@_input?.MyName (@_input?.MyMbti) × @_input?.PartnerName (@_input?.PartnerMbti)</b></p>
+                <p>고민: @(_input?.Worry ?? "아직 안 적었어요")</p>
+                <p><a href="/love/report/@r.AccessToken" target="_blank" rel="noopener">리포트 열기</a></p>
+            }
+            else if (_lead is { } l)
+            {
+                <p><b>@(l.Username is null ? "아이디 없음" : "@" + l.Username)</b> · 댓글: @l.Comment</p>
+                <p>@l.MyName @l.MyMbti × @l.PartnerName @l.PartnerMbti</p>
+                <p>Q. @(l.Question ?? "-")</p>
+                <p style="white-space:pre-wrap">A. @(l.Answer ?? "-")</p>
+            }
+            else if (_survey is { } s)
+            {
+                <p><b>@(s.Name ?? "이름 없음")</b> · @(s.Source ?? "홈페이지")</p>
+                <p>휴대폰 @(s.Phone ?? "없음") @(s.MarketingAgreedAt is { } m ? $"(소식 받기 동의 {m.AddHours(9):yyyy-MM-dd})" : "")</p>
+                <p style="white-space:pre-wrap">@s.Concern</p>
+            }
+            else
+            {
+                <p>찾을 수 없어요. 지워졌을 수 있어요.</p>
+            }
+        </section>
+    }
+</div>
+
+@code {
+    [Parameter] public int LogId { get; set; }
+
+    private LoveLog? _log;
+    private StoreOrder? _order;
+    private CoachPass? _pass;
+    private List<CoachQuestion> _questions = [];
+    private CoachOrder? _report;
+    private ReportInput? _input;
+    private IgLead? _lead;
+    private LoveSurveyResponse? _survey;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        var from = DateTime.UtcNow - LoveAdminEndpoints.ViewFor;
+        _log = await db.LoveLogs.AsNoTracking().FirstOrDefaultAsync(l => l.Id == LogId && l.Kind == "view" && l.CreatedAt > from);
+        if (_log?.Target.Split(':') is not [var kind, var text] || !int.TryParse(text, out var id))
+            return;
+        switch (kind)
+        {
+            case "order": _order = await db.StoreOrders.AsNoTracking().FirstOrDefaultAsync(x => x.Id == id); break;
+            case "pass":
+                _pass = await db.CoachPasses.AsNoTracking().FirstOrDefaultAsync(x => x.Id == id);
+                _questions = await db.CoachQuestions.AsNoTracking().Where(q => q.CoachPassId == id).OrderBy(q => q.Id).ToListAsync();
+                break;
+            case "report":
+                _report = await db.CoachOrders.AsNoTracking().FirstOrDefaultAsync(x => x.Id == id);
+                _input = _report?.InputJson is { } json ? JsonSerializer.Deserialize<ReportInput>(json) : null;
+                break;
+            case "lead": _lead = await db.IgLeads.AsNoTracking().FirstOrDefaultAsync(x => x.Id == id); break;
+            case "survey": _survey = await db.LoveSurveyResponses.AsNoTracking().FirstOrDefaultAsync(x => x.Id == id); break;
+        }
+    }
+}

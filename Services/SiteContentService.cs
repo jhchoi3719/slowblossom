@@ -8,10 +8,18 @@ public sealed class SiteContentService(IDbContextFactory<AppDbContext> dbFactory
 {
     private SiteContentSnapshot? _cached;
 
+    // 방문마다 다시 읽지 않게 모두가 30초 동안 같이 써요. 관리자가 저장하면 바로 새로 읽어요
+    private static SiteContentSnapshot? _shared;
+    private static DateTime _sharedUntil;
+
+    public static void Forget() => _shared = null;
+
     public async Task<SiteContentSnapshot> GetAsync()
     {
         if (_cached is not null)
             return _cached;
+        if (_shared is { } shared && _sharedUntil > DateTime.UtcNow)
+            return _cached = shared;
 
         await using var db = await dbFactory.CreateDbContextAsync();
         _cached = new SiteContentSnapshot
@@ -36,6 +44,8 @@ public sealed class SiteContentService(IDbContextFactory<AppDbContext> dbFactory
                 .ToListAsync(),
             AboutPeople = await LoadAboutPeopleAsync(db)
         };
+        _sharedUntil = DateTime.UtcNow.AddSeconds(30);
+        _shared = _cached;
         return _cached;
     }
 

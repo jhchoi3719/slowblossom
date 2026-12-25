@@ -25,26 +25,50 @@ public static class ApplicationFormEndpoints
         return context.Connection.RemoteIpAddress?.ToString() ?? "unknown";
     }
 
+    // 기능마다 따로 세요. 한 통신사 주소를 여럿이 같이 써도 서로 막지 않게, 산 사람 링크는 링크별로 세요
+    private static (string Key, int Limit) Bucket(HttpContext context)
+    {
+        var path = context.Request.Path.Value ?? "";
+        if (path.StartsWith("/love/coach/") || path.StartsWith("/love/report/"))
+            return (path, SubmitsPerWindow);
+        var limit = path switch { "/love/hit" => 1000, "/love/survey" => 150, "/login/admin" or "/admin/site/login" => 10, _ => SubmitsPerWindow };
+        return ($"{ClientKey(context)}|{path}", limit);
+    }
+
     public static void AddRateLimit(IServiceCollection services)
     {
         services.AddRateLimiter(options =>
         {
             options.AddPolicy(SubmitRateLimitPolicy, context =>
-                RateLimitPartition.GetFixedWindowLimiter(
-                    // 관리자 로그인은 신청과 따로 세고 10번까지만
-                    context.Request.Path.Value is "/login/admin" or "/admin/site/login" ? $"{ClientKey(context)}|login" : ClientKey(context),
-                    key => new FixedWindowRateLimiterOptions
+            {
+                var (key, limit) = Bucket(context);
+                return RateLimitPartition.GetFixedWindowLimiter(
+                    key,
+                    _ => new FixedWindowRateLimiterOptions
                     {
-                        PermitLimit = key.EndsWith("|login", StringComparison.Ordinal) ? 10 : SubmitsPerWindow,
+                        PermitLimit = limit,
                         Window = TimeSpan.FromMinutes(10),
                         QueueLimit = 0
-                    }));
+                    });
+            });
             options.OnRejected = (context, _) =>
             {
                 var path = context.HttpContext.Request.Path.Value ?? "/apply";
-                if (path is "/login/admin" or "/admin/site/login")
+                if (path == "/login/admin")
                 {
-                    context.HttpContext.Response.Redirect(path == "/login/admin" ? "/login/admin?error=rate" : "/admin/site/login?error=invalid");
+                    context.HttpContext.Response.Redirect("/login/admin?error=rate");
+                    return ValueTask.CompletedTask;
+                }
+                if (path == "/admin/site/login")
+                {
+                    context.HttpContext.Response.Redirect("/admin/site/login?error=invalid");
+                    return ValueTask.CompletedTask;
+                }
+                if (path == "/love/hit")
+                    return ValueTask.CompletedTask;
+                if (path is "/love/open/check" or "/love/open/resend")
+                {
+                    context.HttpContext.Response.Redirect("/love/open?error=rate");
                     return ValueTask.CompletedTask;
                 }
                 if (path.StartsWith("/love", StringComparison.Ordinal))

@@ -9,59 +9,204 @@
 @inject AssetVersion Assets
 
 <PageTitle>슬로우블러썸 연애 서재</PageTitle>
-<HeadContent>
-    <meta name="description" content="연애 전·썸·연애 중 고민에 맞춘 슬로우블러썸 연애 전자책" />
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Gowun+Batang:wght@400;700&display=swap" />
-    <link rel="stylesheet" href="@Assets.Url("love.css")" />
-</HeadContent>
+<LoveHead ShareTitle="MBTI로 보는 우리 둘 궁합, 1분 무료" Description="MBTI 궁합 테스트, 연애 전자책, 두 사람 상세 리포트, AI 연애 고민 코치 · 슬로우블러썸 연애 서재" />
 
 <div class="love">
-    <header class="love-top">
-        <a href="/love" class="love-brand">SLOW BLOSSOM</a>
-        <a href="@InstagramUrl" class="love-insta" target="_blank" rel="noopener noreferrer">
-            <svg viewBox="0 0 24 24" aria-hidden="true">
-                <rect x="3.5" y="3.5" width="17" height="17" rx="5" />
-                <circle cx="12" cy="12" r="4" />
-                <circle cx="17.2" cy="6.8" r="0.9" fill="currentColor" stroke="none" />
-            </svg>
-            <span>@@slowblossom.daegu</span>
-        </a>
-    </header>
+    <LoveHeader Active="/love" />
 
-    <section class="love-hero">
-        <p class="love-eyebrow">슬로우블러썸 연애 서재</p>
-        <h1>천천히, 그래서<br />더 깊게 피어나는 연애</h1>
-        <p class="love-lead">
-            대구에서 수백 명의 첫 만남을 지켜본 슬로우블러썸이 연애 전, 썸, 연애 중의 고민에 맞춰 쓴 전자책이에요.
-            지금 상황을 짧게 들려주시면 맞는 책을 골라 열어 드려요.
-        </p>
-        @if (_response is null)
+    <section class="sh-band">
+        <div class="lv-wrap sh-hero">
+            <div>
+                <span class="sh-eyebrow">SLOW BLOSSOM · 연애 서재</span>
+                <h1 class="sh-h1">천천히, 그래서<br />더 깊게 피어나는 연애</h1>
+                <span class="sh-chip">무료 궁합 테스트</span>
+                <p class="sh-desc">같은 말도 서로 다르게 들려요. MBTI로 읽는 썸, 첫 만남, 고백, 다툼의 말. 1분이면 충분하고, 적은 이름은 서버로 보내지 않아요.</p>
+                <p class="sh-note">대구에서 로테이션 소개팅을 여는 슬로우블러썸이 만들었어요.</p>
+                <div class="sh-cta-row">
+                    <a class="sh-pill" href="/love/match">우리 둘 궁합 보기</a>
+                    @if (_response is null)
+                    {
+                        <a class="sh-pill sh-pill--ghost" href="/love#survey">내 상황 적고 맛보기 읽기</a>
+                    }
+                    else
+                    {
+                        <a class="sh-pill sh-pill--ghost" href="/love#books">맛보기 읽으러 가기</a>
+                    }
+                </div>
+            </div>
+            <div class="sh-stage">
+<div class="sh-phone" aria-hidden="true"><div class="sh-phone__screen"><div class="pm">
+<div class="pm-top"><span>←</span><span>궁합 테스트</span><span></span></div>
+<div class="pm-title">두 사람의<br />궁합을 한눈에</div>
+<div class="pm-score">82</div>
+<div class="pm-pair"><span>ENFP</span><span>INTJ</span></div>
+@foreach (var (label, value) in SampleBars)
+{
+<div class="pm-row"><span class="pm-sub">@label</span><div class="pm-bar"><i style="width:@value%"></i></div></div>
+}
+<div class="pm-card"><b>이렇게 말해 보세요</b><span>“나는 네가 편해. 천천히 말해도 돼.”</span></div>
+<div class="pm-btn">노력 포인트 보기</div>
+</div></div></div>
+            </div>
+        </div>
+    </section>
+
+    <section class="sh-band sh-showcase">
+        <div class="lv-wrap">
+            <div class="sh-showcase__head">
+                <h2>세 화면이면 충분해요</h2>
+                <p>무료로 확인하고, 필요할 때 한 편씩. (화면은 예시예요)</p>
+            </div>
+            <div class="sh-showcase__grid">
+<div class="sh-item"><div class="sh-phone" aria-hidden="true"><div class="sh-phone__screen"><div class="pm">
+<div class="pm-top"><span>←</span><span>궁합 테스트</span><span></span></div>
+<div class="pm-title">두 사람의<br />궁합을 한눈에</div>
+<div class="pm-score">82</div>
+<div class="pm-pair"><span>ENFP</span><span>INTJ</span></div>
+<div class="pm-card"><b>끌리는 이유</b><span>대화가 길어질수록 서로를 알아가요</span></div>
+<div class="pm-card"><b>조심할 점</b><span>연락의 속도가 달라요</span></div>
+<div class="pm-card"><b>관계를 위한 노력</b><span>먼저 안부를 건네 보세요</span></div>
+<div class="pm-btn">결과 카드 저장하기</div>
+</div></div></div><span class="sh-label">궁합 결과</span><p class="sh-caption">두 사람의 성향을<br />숫자와 말로 짚어 줘요</p></div>
+<div class="sh-item"><div class="sh-phone" aria-hidden="true"><div class="sh-phone__screen"><div class="pm">
+<div class="pm-top"><span>←</span><span>AI 연애 코치</span><span>3</span></div>
+<div class="pm-bubble pm-bubble--me">싸우면 남자친구가 말이 없어져요.</div>
+<div class="pm-bubble">생각을 정리할 시간이 필요한 걸 수 있어요. 재촉보다 시간을 정해 주세요.</div>
+<div class="pm-bubble pm-bubble--me">그럼 뭐라고 말하죠?</div>
+<div class="pm-bubble">“오늘은 쉬고, 내일 저녁에 10분만 얘기하자.”</div>
+<div class="pm-input"><span>고민을 적어 주세요</span><span class="pm-dot"></span></div>
+</div></div></div><span class="sh-label">AI 코치</span><p class="sh-caption">오늘 해 볼 행동과<br />건넬 한마디를 알려 줘요</p></div>
+<div class="sh-item"><div class="sh-phone" aria-hidden="true"><div class="sh-phone__screen"><div class="pm">
+<div class="pm-top"><span>←</span><span>상세 리포트</span><span></span></div>
+<div class="pm-title">우리 둘<br />리포트</div>
+<div class="pm-card"><b>한 줄 요약</b><span>표현은 느리지만 마음은 깊어요</span></div>
+<div class="pm-card"><b>부딪히는 지점 3가지</b><span>연락의 속도가 달라요</span></div>
+<div class="pm-card"><b>이번 주 해 볼 행동</b><span>먼저 안부를 건네 보세요</span></div>
+<div class="pm-card"><b>그대로 보낼 문장</b><span>“나는 네가 편해”</span></div>
+<div class="pm-btn">PDF로 저장</div>
+</div></div></div><span class="sh-label">상세 리포트</span><p class="sh-caption">고민에 맞춘 10쪽을<br />20~40초에 만들어요</p></div>
+            </div>
+        </div>
+    </section>
+
+    <section class="sh-band" style="padding-top:0">
+        <div class="lv-wrap">
+            <div class="sh-photo">
+                <img src="@Assets.Url("images/love/home-hero.webp")" alt="" width="1400" height="788" loading="lazy" />
+                <div class="sh-photo__tags">
+                    <a class="sh-tag" href="/love/match">궁합</a>
+                    <a class="sh-tag" href="/love/coach">AI 코치</a>
+                    <a class="sh-tag" href="/love/report">상세 리포트</a>
+                    <a class="sh-tag" href="/love/ebook">전자책 125쪽</a>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <section class="lv-section">
+        <div class="lv-wrap">
+            <span class="lv-eyebrow">연애 서재</span>
+            <h2 class="lv-h2">지금 내 연애에 필요한 한 권</h2>
+            <p class="lv-lead">무료로 맛을 보고, 필요할 때 한 권씩. 가입 없이 바로 열어요.</p>
+            <div class="lv-cards">
+                <article class="lv-card">
+                    <span class="lv-chip lv-chip--green">무료</span>
+                    <h3>맛보기 전자책</h3>
+                    <p>1분 설문을 마치면 전자책 맛보기 5쪽을 바로 보여 드려요.</p>
+                    <div class="lv-card__foot">
+                        <div class="lv-price">0<small>원</small></div>
+                        <a class="lv-btn lv-btn--line" href="/love#survey">설문하고 맛보기</a>
+                    </div>
+                </article>
+                <article class="lv-card">
+                    <span class="lv-chip">PDF 125쪽</span>
+                    <h3>MBTI 연애 가이드</h3>
+                    <p>@LoveProducts.EBook.Copy</p>
+                    <div class="lv-card__foot">
+                        <div class="lv-price">@LoveProducts.EBook.Price.ToString("N0")<small>원</small></div>
+                        <a class="lv-btn" href="/love/ebook">자세히 보기</a>
+                    </div>
+                </article>
+                <article class="lv-card">
+                    <span class="lv-chip">두 사람</span>
+                    <h3>상세 리포트</h3>
+                    <p>@LoveProducts.Report.Copy</p>
+                    <div class="lv-card__foot">
+                        <div class="lv-price">@LoveProducts.Report.Price.ToString("N0")<small>원</small></div>
+                        <a class="lv-btn" href="/love/report">자세히 보기</a>
+                    </div>
+                </article>
+            </div>
+        </div>
+    </section>
+
+    <section class="lv-section lv-section--soft">
+        <div class="lv-wrap">
+            <span class="lv-eyebrow">다르게 읽어 보기</span>
+            <h2 class="lv-h2">서운했던 그 행동, 이런 뜻일 수 있어요</h2>
+            <div class="lv-cards">
+                @foreach (var (label, line) in Sayings)
+                {
+                    <article class="lv-card" style="background:transparent;box-shadow:none">
+                        <p>@label</p>
+                        <h3 style="font-size:20px;line-height:1.45">“@line”</h3>
+                    </article>
+                }
+            </div>
+            <p class="lv-muted" style="margin-top:18px">MBTI는 성향의 경향일 뿐이에요. 단정하기보다 서로를 묻는 시작점으로 봐 주세요.</p>
+        </div>
+    </section>
+
+    <section class="lv-section">
+        <div class="lv-wrap">
+            <span class="lv-eyebrow">AI 연애 코치</span>
+            <h2 class="lv-h2">혼자 고민하기 어려운 밤에는, 세 번의 질문</h2>
+            <p class="lv-lead">첫 이용은 @LoveProducts.CoachFirst.PriceText, 질문 @(LoveProducts.CoachFirst.Questions)번이에요. 더 이야기하고 싶으면 10회권(@LoveProducts.CoachTen.PriceText, @(LoveProducts.CoachTen.Days)일)으로 이어 갈 수 있어요.</p>
+            <div class="lv-inline" style="margin-top:20px">
+                <a class="lv-btn" href="/love/coach">AI 코치 보기 · @LoveProducts.CoachFirst.PriceText</a>
+            </div>
+        </div>
+    </section>
+
+    <section class="love-section" id="survey">
+        @if (_response is not null && _error is null)
         {
-            <a href="/love#survey" class="love-cta">내 상황 적고 전자책 열기 <span aria-hidden="true">→</span></a>
-            <p class="love-note">1분이면 충분해요 · 무료 · 이름과 연락처는 받지 않아요</p>
+            <details class="love-again">
+                <summary>다른 고민도 남기고 싶어요</summary>
+                @SurveyForm
+            </details>
         }
         else
         {
-            <a href="/love#books" class="love-cta">전자책 보러 가기 <span aria-hidden="true">↓</span></a>
+            <div class="love-section-head">
+                <p class="love-eyebrow">설문하고 맛보기</p>
+                <h2>지금 내 연애 이야기</h2>
+                <p class="love-section-desc">1분이면 돼요. 다 적으면 전자책 맛보기 5쪽이 바로 열려요.</p>
+            </div>
+            @SurveyForm
         }
-        <p class="love-note"><a href="/love/match" style="text-decoration: underline;">우리 둘 MBTI 연애 궁합 보기 →</a></p>
-        <span class="love-petal love-petal-a" aria-hidden="true"></span>
-        <span class="love-petal love-petal-b" aria-hidden="true"></span>
     </section>
+
 
     <section class="love-section" id="books">
         <div class="love-section-head">
-            <p class="love-eyebrow">Library</p>
-            <h2>서재</h2>
+            <p class="love-eyebrow">맛보기 서재</p>
+            <h2>먼저 5쪽 읽어 보세요</h2>
         </div>
 
+        @if (_response is not null && LoveCoachService.IsSafetyRisk(_response.Concern))
+        {
+            <CrisisNotice />
+        }
         @if (_response is not null && Opened)
         {
             <div class="love-thanks" role="status">
                 <strong>들려주셔서 고마워요.</strong>
-                <span>@_response.Status · @(_response.Mbti == LoveSurveyOptions.UnknownMbti ? "MBTI 모름" : _response.Mbti)에 맞는 책을 앞에 두었어요.</span>
+                <span>맛보기 5쪽을 열었어요.</span>
+                @if (_books.FirstOrDefault(b => !b.Book.IsPaid && b.Book.Title.Contains("MBTI")).Book is { } sample)
+                {
+                    <a href="/love/book/@sample.Id" target="_blank" rel="noopener" class="love-cta" data-hit="sample">맛보기 5쪽 읽기</a>
+                }
             </div>
         }
 
@@ -81,6 +226,7 @@
                                 <span class="is-pick">나에게 추천</span>
                             }
                             <span>@book.Audience</span>
+                            <span>@(book.IsPaid ? "전체본" : book.Title.Contains("MBTI") ? "맛보기 5쪽" : "맛보기")</span>
                             @if (!string.IsNullOrEmpty(book.Mbti))
                             {
                                 <span>@book.Mbti</span>
@@ -91,16 +237,20 @@
                         {
                             <p>@book.Subtitle</p>
                         }
-                        @if (_response is null)
+                        @if (book.IsPaid)
+                        {
+                            <a href="/love/ebook" class="love-book-btn">@LoveProducts.EBook.PriceText · 전체 읽기</a>
+                        }
+                        else if (_response is null)
                         {
                             <a href="/love#survey" class="love-book-btn is-locked">
                                 <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2" /><path d="M8 11V8a4 4 0 0 1 8 0v3" /></svg>
-                                설문 후 열람
+                                설문 후 맛보기
                             </a>
                         }
                         else
                         {
-                            <a href="/love/book/@book.Id" class="love-book-btn" target="_blank" rel="noopener">읽기</a>
+                            <a href="/love/book/@book.Id" class="love-book-btn" target="_blank" rel="noopener">맛보기 읽기</a>
                         }
                     </div>
                 </article>
@@ -119,34 +269,52 @@
                 </div>
             </article>
         </div>
-    </section>
 
-    <section class="love-section" id="survey">
-        @if (_response is not null && _error is null)
+        @if (_response is not null && !LoveCoachService.IsSafetyRisk(_response.Concern))
         {
-            <details class="love-again">
-                <summary>다른 고민도 남기고 싶어요</summary>
-                @SurveyForm
-            </details>
-        }
-        else
-        {
-            <div class="love-section-head">
-                <p class="love-eyebrow">Before you read</p>
-                <h2>지금 내 연애 이야기</h2>
-                <p class="love-section-desc">세 가지만 알려 주세요. 적어 주신 고민은 슬로우블러썸 연애상담 AI를 만드는 데 소중히 쓰여요.</p>
+            <div class="love-next">
+                <a href="/love/coach" class="love-next__card">
+                    <small>지금 바로 물어보고 싶다면</small>
+                    <b>AI 연애 코치 · @LoveProducts.CoachFirst.PriceText</b>
+                    <span>질문 @(LoveProducts.CoachFirst.Questions)번. 마음을 먼저 알아주고, 오늘 해 볼 행동과 건넬 말을 알려드려요.</span>
+                </a>
+                <a href="/love/report" class="love-next__card">
+                    <small>우리 둘을 깊게 알고 싶다면</small>
+                    <b>상세 리포트 10쪽 · @LoveProducts.Report.PriceText</b>
+                    <span>두 사람과 고민에 맞춰 새로 쓰고, 시기별 고민 답과 4주 계획까지 담아요.</span>
+                </a>
             </div>
-            @SurveyForm
         }
     </section>
 
-    <footer class="love-footer">
-        <a href="@InstagramUrl" target="_blank" rel="noopener noreferrer">Instagram @@slowblossom.daegu</a>
-        <span>© SLOW BLOSSOM · 대구 로테이션 소개팅</span>
-    </footer>
+
+    <section class="lv-section" style="border:0">
+        <div class="lv-wrap">
+            <div class="sh-ig">
+                <div class="sh-ig__text">
+                    <span class="lv-eyebrow">인스타그램</span>
+                    <h2 class="lv-h2">연애 이야기, 인스타에서도 만나요</h2>
+                    <p class="lv-lead">소개팅 소식과 새 책 소식을 <strong>@@slowblossom.daegu</strong>에서 먼저 올려요. 궁금한 건 DM으로 물어보셔도 돼요.</p>
+                </div>
+                <a class="sh-pill" href="@InstagramUrl" target="_blank" rel="noopener noreferrer">인스타그램 열기</a>
+            </div>
+        </div>
+    </section>
+
+    <CoachSellerInfo />
 </div>
 
 @code {
+    // 첫 화면 휴대폰 그림에 들어가는 예시 (실제 결과 화면의 항목과 같은 이름)
+    private static readonly (string Label, int Value)[] SampleBars = [("대화", 78), ("갈등 해결", 54), ("일상 리듬", 91)];
+
+    private static readonly (string Label, string Line)[] Sayings =
+    [
+        ("연락이 뜸해졌을 때", "식은 게 아니라, I는 혼자 충전하는 중일 수 있어요."),
+        ("위로 대신 해결책을 말할 때", "차가운 게 아니라, T는 그걸 애정이라고 생각해요."),
+        ("결정을 자꾸 미룰 때", "관심이 없는 게 아니라, P는 더 좋은 선택을 기다려요.")
+    ];
+
     private const string InstagramUrl = "https://www.instagram.com/slowblossom.daegu/";
 
     [SupplyParameterFromQuery(Name = "error")]
@@ -189,25 +357,13 @@
         {
             <p class="love-error" role="alert">@_error</p>
         }
+        <input type="hidden" name="source" data-source />
         <input type="text" name="website" class="love-hp" tabindex="-1" autocomplete="off" aria-hidden="true" />
 
-        <fieldset class="love-q">
-            <legend><span class="love-q-num">01</span>지금 어떤 상황인가요?</legend>
-            <div class="love-status">
-                @foreach (var status in LoveSurveyOptions.Statuses)
-                {
-                    <label class="love-status-card">
-                        <input type="radio" name="status" value="@status" required checked="@(_draft.Status == status)"
-                               data-placeholder="@LoveSurveyOptions.StatusPlaceholder(status)" />
-                        <span class="love-status-title">@status</span>
-                        <span class="love-status-desc">@StatusDesc(status)</span>
-                    </label>
-                }
-            </div>
-        </fieldset>
+        <p class="love-steps" data-love-steps hidden><span></span><b></b></p>
 
-        <fieldset class="love-q">
-            <legend><span class="love-q-num">02</span>내 MBTI는?</legend>
+        <fieldset class="love-q" data-step="내 MBTI">
+            <legend><span class="love-q-num">1</span>내 MBTI는?</legend>
             <div class="love-mbti">
                 @foreach (var type in LoveSurveyOptions.MbtiTypes.Append(LoveSurveyOptions.UnknownMbti))
                 {
@@ -217,29 +373,45 @@
                     </label>
                 }
             </div>
-            <label class="love-inline">
-                <span>상대(애인·썸·관심 있는 사람) MBTI <em>선택</em></span>
-                <select name="partnerMbti" class="love-select">
-                    <option value="">선택 안 함</option>
-                    @foreach (var type in LoveSurveyOptions.MbtiTypes.Append(LoveSurveyOptions.UnknownMbti))
-                    {
-                        <option value="@type" selected="@(_draft.PartnerMbti == type)">@type</option>
-                    }
-                </select>
-            </label>
         </fieldset>
 
-        <fieldset class="love-q">
-            <legend><span class="love-q-num">03</span>요즘 가장 고민되는 것</legend>
-            <textarea name="concern" class="love-textarea" rows="5" required
+        <fieldset class="love-q" data-step="상대 MBTI">
+            <legend><span class="love-q-num">2</span>그 사람 MBTI는?</legend>
+            <p class="love-count" style="text-align:left">애인, 썸, 관심 있는 사람 누구든 괜찮아요.</p>
+            <div class="love-mbti">
+                @foreach (var type in LoveSurveyOptions.MbtiTypes)
+                {
+                    <label class="love-chip">
+                        <input type="radio" name="partnerMbti" value="@type" checked="@(_draft.PartnerMbti == type)" />
+                        <span>@type</span>
+                    </label>
+                }
+                <label class="love-chip is-wide">
+                    <input type="radio" name="partnerMbti" value="" checked="@(_draft.PartnerMbti is null)" />
+                    <span>선택 안 함</span>
+                </label>
+            </div>
+        </fieldset>
+
+        <fieldset class="love-q" data-step="고민">
+            <legend><span class="love-q-num">3</span>요즘 가장 고민되는 것</legend>
+            <textarea name="concern" class="love-textarea" rows="6" required
                       minlength="@LoveSurveyOptions.ConcernMinLength" maxlength="@LoveSurveyOptions.ConcernMaxLength"
                       placeholder="@LoveSurveyOptions.StatusPlaceholder(_draft.Status)">@_draft.Concern</textarea>
-            <p class="love-count"><span data-love-count>@_draft.Concern.Length</span> / @LoveSurveyOptions.ConcernMaxLength</p>
+            <p class="love-count"><span data-love-count>@_draft.Concern.Length</span> / @LoveSurveyOptions.ConcernMaxLength.ToString("N0")</p>
         </fieldset>
 
-        <details class="love-optional" open="@(_draft.Gender is not null || _draft.AgeRange is not null)">
-            <summary>성별 · 나이대 알려 주기 <em>선택</em></summary>
+        <fieldset class="love-q" data-step="선택 정보">
+            <legend><span class="love-q-num">4</span>조금만 더 알려 주세요 <em>선택</em></legend>
+            <p class="love-count" style="text-align:left">건너뛰어도 괜찮아요.</p>
             <div class="love-optional-row">
+                <select name="status" class="love-select" aria-label="지금 상황">
+                    <option value="">지금 상황</option>
+                    @foreach (var status in LoveSurveyOptions.Statuses)
+                    {
+                        <option value="@status" selected="@(_draft.Status == status)">@status</option>
+                    }
+                </select>
                 <div class="love-seg">
                     @foreach (var gender in LoveSurveyOptions.Genders)
                     {
@@ -249,7 +421,7 @@
                         </label>
                     }
                 </div>
-                <select name="ageRange" class="love-select">
+                <select name="ageRange" class="love-select" aria-label="나이대">
                     <option value="">나이대</option>
                     @foreach (var age in LoveSurveyOptions.AgeRanges)
                     {
@@ -257,23 +429,43 @@
                     }
                 </select>
             </div>
-        </details>
+            <details class="love-optional" open="@(_draft.Phone is not null)">
+                <summary>새 전자책·할인·소개팅 소식 받기 <em>선택</em></summary>
+                <input name="phone" class="love-select" type="tel" inputmode="tel" maxlength="16" autocomplete="tel" placeholder="010-0000-0000" aria-label="휴대폰 번호" value="@_draft.Phone" />
+                <label class="love-agree">
+                    <input type="checkbox" name="marketing" checked="@_draft.Marketing" />
+                    <span>
+                        <strong>[선택] 광고 문자 받기와 번호 보관 동의</strong>
+                        휴대폰 번호를 새 전자책·할인·소개팅 소식을 문자로 보내는 데만 쓰고, 1년 뒤나 그만 받겠다고 하면 지워요. 동의하지 않아도 맛보기는 열려요.
+                    </span>
+                </label>
+            </details>
+        </fieldset>
 
-        <label class="love-agree">
-            <input type="checkbox" name="agree" required checked="@_draft.Agree" />
-            <span>
-                <strong>[필수] 답변 활용 동의</strong>
-                적어 주신 내용은 이름·연락처 없이 저장되고, 슬로우블러썸 연애상담 AI와 연애 콘텐츠를 만드는 데만 쓰여요.
-            </span>
-        </label>
+        <fieldset class="love-q" data-step="동의">
+            <legend><span class="love-q-num">5</span>마지막으로 확인해 주세요</legend>
+            <label class="love-agree">
+                <input type="checkbox" name="agree" required checked="@_draft.Agree" />
+                <span>
+                    <strong>[필수] 설문 답변 수집·보관 동의 (만 14세 이상)</strong>
+                    맛보기를 열고 이야기를 이어 드리려고 MBTI·고민과 직접 고르신 선택 정보를 @(LoveHousekeeping.SurveyMonths)개월 동안 싱가포르 서버(Render)에 보관해요. 동의하지 않아도 되지만 그러면 맛보기는 열리지 않아요. <a href="/privacy" target="_blank">개인정보 처리방침</a>
+                </span>
+            </label>
+            <label class="love-agree">
+                <input type="checkbox" name="content" value="1" />
+                <span>
+                    <strong>[선택] AI·콘텐츠 제작 활용 동의</strong>
+                    누구인지 알 수 없게 바꿔서 연애 상담 AI와 연애 콘텐츠를 만드는 데 써요. 동의하지 않아도 맛보기는 열려요.
+                </span>
+            </label>
+            <p class="love-count" style="text-align:left">실명, 직장, 연락처와 건강·성생활 이야기는 고민에 적지 말아 주세요.</p>
+        </fieldset>
 
-        <button type="submit" class="love-submit">전자책 열기</button>
+        <div class="love-step-nav">
+            <button type="button" class="love-book-btn is-ghost" data-love-back hidden>이전</button>
+            <button type="button" class="love-submit" data-love-next hidden>다음</button>
+            <button type="submit" class="love-submit">완료하고 맛보기 열기</button>
+        </div>
     </form>;
 
-    private static string StatusDesc(string status) => status switch
-    {
-        LoveSurveyOptions.BeforeDating => "소개팅·첫 만남을 준비 중",
-        LoveSurveyOptions.Situationship => "마음은 있는데 아직 애매해요",
-        _ => "함께하는 중, 고민이 생겼어요"
-    };
 }

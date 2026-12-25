@@ -16,7 +16,8 @@
     const STAGE_WEIGHT = {
         before: { EI: 1.3, SN: 1.4, TF: 0.8, JP: 0.6 },
         some: { EI: 1.3, SN: 1.4, TF: 0.8, JP: 0.6 },
-        dating: { EI: 1, SN: 1, TF: 1, JP: 1 }
+        dating: { EI: 1, SN: 1, TF: 1, JP: 1 },
+        prep: { EI: 0.8, SN: 0.8, TF: 1.2, JP: 1.6 }   // 결혼 준비는 계획·결정과 갈등 해결이 중요
     };
     // 하위 항목: [축, 비중, 다를 때 값]
     const SUBS = [
@@ -28,7 +29,7 @@
     // 한 글자만 다를 때 부딪히는 지점과 해법 (전자책 '한 글자만 다르면 어디서 부딪힐까')
     const AXES = [
         { i: 2, a: "T", b: "F", title: "다툰 직후, 먼저 한 가지만 물어보기",
-          text: (a, b) => `${a}님은 해결책으로, ${b}님은 공감으로 마음을 표현해요. 서운한 일이 생기면 "지금 해결책이 필요해, 아니면 들어주길 바라?"라고 먼저 물어보세요. 이 한마디로 다툼의 절반은 풀려요.` },
+          text: (a, b) => `${a}님은 해결책으로, ${b}님은 공감으로 마음을 표현해요. 서운한 일이 생기면 "지금 해결책이 필요해, 아니면 들어주길 바라?"라고 먼저 물어보세요. 다툼을 줄이는 데 도움이 될 수 있어요.` },
         { i: 3, a: "J", b: "P", title: "큰 틀과 현장의 즐거움 나눠 맡기",
           text: (a, b) => `${a}님은 미리 정한 계획에서, ${b}님은 그날의 여유에서 즐거움을 느껴요. 여행과 기념일은 날짜·예산은 ${a}님이, 그날의 코스는 ${b}님이 맡아 보세요.` },
         { i: 0, a: "E", b: "I", title: "'나가는 주말'과 '쉬는 주말' 나누기",
@@ -36,7 +37,20 @@
         { i: 1, a: "S", b: "N", title: "대화에 한 마디씩 더 붙이기",
           text: (a, b) => `${a}님은 구체적인 이야기에, ${b}님은 의미와 상상에 설레요. ${a}님은 이야기에 '왜 좋았는지'를, ${b}님은 구체적인 예시를 한 마디씩 더 붙여 보세요.` }
     ];
-    const STAGE_LABEL = { before: "아직 잘 모르는 사이", some: "썸 타는 중", dating: "연애 중" };
+    const STAGE_LABEL = { before: "아직 잘 모르는 사이", some: "썸 타는 중", dating: "연애 중", prep: "결혼 준비 중" };
+    // 결혼 준비 중일 때 다른 글자별 노력 (계획·예산·체력·그림 순으로 우선)
+    const PREP_AXES = [
+        { i: 3, a: "J", b: "P", title: "큰 결정은 '비교 1일 + 결정 1일'",
+          text: (a, b) => `${a}님은 비교표를 만들어 확실히 정하고 싶고, ${b}님은 마음에 드는 곳을 보면 그 자리에서 정하고 싶은 경향이 있어요. 웨딩홀·집처럼 큰 결정은 첫날 ${b}님이 끌리는 곳을 고르고, 다음 날 ${a}님이 비교해 본 뒤 함께 정해 보세요.` },
+        { i: 2, a: "T", b: "F", title: "예산 회의는 숫자보다 마음 먼저",
+          text: (a, b) => `${a}님은 예산을 숫자로 정리하는 게 편하고, ${b}님은 그 숫자 뒤의 마음(양가 부모님, 꼭 해 보고 싶었던 장면)이 먼저예요. 예산 이야기를 할 때 첫 5분은 "꼭 하고 싶은 것 하나씩"을 말하고 시작해 보세요.` },
+        { i: 0, a: "E", b: "I", title: "박람회 다녀온 다음 날은 쉬는 날",
+          text: (a, b) => `${a}님은 박람회·상담을 몰아서 다녀도 힘이 나지만, ${b}님은 하루 다녀오면 충전이 필요해요. 준비 일정은 '하루 다니면 하루 쉬기'로 달력에 미리 표시해 두세요.` },
+        { i: 1, a: "S", b: "N", title: "그림과 체크리스트 나눠 맡기",
+          text: (a, b) => `${b}님은 '어떤 결혼식이었으면 좋겠는지' 그림을, ${a}님은 날짜·견적 같은 체크리스트를 먼저 떠올려요. ${b}님이 원하는 장면 3개를 적으면, ${a}님이 그걸 체크리스트로 바꿔 보세요.` }
+    ];
+    const PREP_DATE = { title: "한 달에 한 번은 '준비 말고 데이트'",
+        text: "준비가 길어지면 만남이 회의가 되기 쉬워요. 한 달에 한 번은 결혼 이야기를 꺼내지 않는 데이트 날을 정해 두세요." };
 
     const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
@@ -119,10 +133,20 @@
         if (stage === "some") {
             const line = c.confess.find(x => x.who.startsWith(t1.group)) || c.confess[0];
             return [
-                { title: "고백 타이밍은 썸 3주차 무렵",
-                  text: `<b>썸 3주차쯤 흔한 모습:</b> ${p(c.week3.what)}.<br>이때가 마음을 한 문장으로 전하기 좋은 타이밍이에요. <b>해 볼 것:</b> ${p(c.week3.tip)}` },
+                { title: "고백은 두 사람이 편해졌을 때",
+                  text: `<b>썸 3주차쯤 흔한 모습:</b> ${p(c.week3.what)}.<br>서로 편해졌다고 느껴지면 마음을 한 문장으로 전해 보세요. <b>해 볼 것:</b> ${p(c.week3.tip)}` },
                 { title: `${m}님이 먼저 말한다면`, text: `${p(line.line)}처럼, 이유보다 마음을 한 줄 먼저 전해 보세요.` }
             ];
+        }
+        if (stage === "prep") {
+            const tips = PREP_AXES.filter(x => a[x.i] !== b[x.i]).slice(0, 2).map(x => {
+                const aName = a[x.i] === x.a ? me : you;
+                const bName = aName === me ? you : me;
+                return { title: x.title, text: x.text(esc(aName), esc(bName)) };
+            });
+            if (tips.length < 2) tips.push(PREP_DATE);
+            if (tips.length < 2) tips.push(fallback[0]);
+            return tips;
         }
         return [
             { title: `${y}님과 다툰 뒤엔`,
@@ -159,6 +183,7 @@
   <p class="match-label">항목별 궁합</p>
   ${SUBS.map((s, i) => `<div class="match-sub"><span>${s.label}${r.sc.sub[i] < EFFORT_POINT ? '<em class="match-point">노력 포인트</em>' : ""}</span><div class="match-sub-bar"><i style="width:${r.sc.sub[i]}%"></i></div><b>${r.sc.sub[i]}</b></div>`).join("")}
   <p class="match-sub-summary">${scoreSummary(r)}</p>
+  <p class="match-buy-note">총점은 네 글자와 지금 사이를 함께 넣어 따로 계산해서, 세 항목의 평균과 달라요.</p>
 </div>
 <div class="match-card">
   <p class="match-label">연애 스타일</p>
@@ -178,19 +203,28 @@
   ${r.efforts.map((e, i) => `<div class="match-effort"><span>${i + 1}</span><div><h3>${e.title}</h3><p>${e.text}</p></div></div>`).join("")}
 </div>
 <div class="match-card match-share">
-  <p><b>결과 카드를 저장해서 인스타 스토리에 올려 보세요</b></p>
-  <button type="button" class="love-cta" id="match-save">결과 카드 저장하기 <span aria-hidden="true">↓</span></button>
+  <p><b>친구는 몇 점일까요?</b></p>
+  <button type="button" class="love-cta" id="match-send" data-hit="share">친구에게 테스트 보내기</button>
+  <p id="match-sent" role="status" class="match-buy-note" hidden>주소를 복사했어요. 붙여넣어 보내 주세요.</p>
+  <button type="button" class="love-book-btn is-ghost" id="match-save" data-hit="card">결과 카드 저장하기 <span aria-hidden="true">↓</span></button>
 </div>
 <div class="match-card match-cta">
-  <p>${m}님과 ${y}님 조합의 <b>첫 만남·연락·썸·고백 문장</b>까지 담은 전체 가이드</p>
-  <a class="love-cta" href="/love#books">MBTI 연애 가이드 전체 보기 <span aria-hidden="true">→</span></a>
+  <p>요즘 고민까지 넣어 <b>${m}님과 ${y}님만의 리포트</b>를 받아 보세요</p>
+  <a class="love-cta" href="${esc(out.dataset.reportUrl)}" data-keep data-hit="buy_report">상세 리포트 ${out.dataset.report} <span aria-hidden="true">→</span></a>
+  <p class="match-buy-note">네이버 스마트스토어에서 결제하면 여는 링크를 보내 드려요. 리포트를 만든 뒤에는 단순 변심으로 환불되지 않아요. <a href="/love/report" data-keep>어떤 내용인지 먼저 보기</a></p>
+  <a class="match-buy" href="/love/ebook"><span>MBTI 연애 가이드 전체본 (125쪽)</span><b>${out.dataset.ebook}</b></a>
+  <a class="match-buy" href="/love/coach" data-keep><span>AI 연애 고민 코치 (질문 3번)</span><b>${out.dataset.coach}</b></a>
   <div class="match-links">
     <a href="https://www.instagram.com/slowblossom.daegu/" target="_blank" rel="noopener noreferrer">인스타 팔로우</a>
     <a href="/">로테이션 소개팅 보기</a>
     <button type="button" id="match-again">다시 해 보기</button>
   </div>
 </div>
-<p class="match-fine">재미로 보는 참고 지표입니다. MBTI는 성향의 경향일 뿐, 두 사람의 관계를 다 설명하지 못해요.<br>MBTI는 The Myers-Briggs Company의 상표이며, 슬로우블러썸은 해당 회사와 관련이 없어요.</p>`;
+<div class="match-card match-cta">
+  <p>요즘 고민을 적으면 <b>전자책 맛보기 5쪽</b>을 무료로 열어 드려요</p>
+  <a class="love-cta" href="/love#survey" data-keep>고민 적고 맛보기 열기 <span aria-hidden="true">→</span></a>
+</div>
+<p class="match-fine">재미로 보는 참고 지표입니다. MBTI는 성향의 경향일 뿐, 두 사람의 관계를 다 설명하지 못해요.<br>MBTI는 Myers & Briggs Foundation, Inc.의 상표이며, 슬로우블러썸은 이 재단과 관련이 없어요.</p>`;
         out.hidden = false;
         out.scrollIntoView({ behavior: "smooth", block: "start" });
 
@@ -205,10 +239,27 @@
 
         document.getElementById("match-again").addEventListener("click", () => {
             out.hidden = true;
+            try { sessionStorage.removeItem("sb-result"); } catch { /* 저장이 막힌 브라우저 */ }
             form.reset();
             form.hidden = false;
             showStep(0);
             form.scrollIntoView({ behavior: "smooth", block: "start" });
+        });
+        // 리포트·코치 화면에서 다시 적지 않게 이 브라우저에만 남긴다 (결제하고 돌아와도 채워지게)
+        out.querySelectorAll("[data-keep]").forEach(a => a.addEventListener("click", () => {
+            try {
+                localStorage.setItem("sb-match", JSON.stringify({
+                    myName: r.me, myMbti: r.myType, partnerName: r.you, partnerMbti: r.yourType, stage: r.stage
+                }));
+            } catch { /* 저장이 막힌 브라우저면 직접 적는다 */ }
+        }));
+        try { sessionStorage.setItem("sb-result", JSON.stringify({ me: r.me, you: r.you, myType: r.myType, yourType: r.yourType, stage: r.stage })); } catch { /* 저장이 막힌 브라우저 */ }
+        document.getElementById("match-send").addEventListener("click", async () => {
+            const url = `${location.origin}/love/match?utm_source=share`;
+            if (navigator.share) {
+                try { await navigator.share({ title: "MBTI 연애 궁합 테스트", text: "우리 둘 궁합 몇 점일까? 1분이면 나와요", url }); return; } catch (e) { if (e.name === "AbortError") return; }
+            }
+            try { await navigator.clipboard.writeText(url); document.getElementById("match-sent").hidden = false; } catch { prompt("아래 주소를 복사해 보내 주세요", url); }
         });
         document.getElementById("match-save").addEventListener("click", () => saveCard(r));
     }
@@ -226,36 +277,36 @@
     }
 
     async function drawCard(r) {
-        try { await document.fonts.load('700 80px "Gowun Batang"'); } catch { /* 기본 글꼴로 그린다 */ }
+        try { await document.fonts.load('700 80px "Pretendard"'); } catch { /* 기본 글꼴로 그린다 */ }
         const W = 1080, H = 1920;
         const cv = document.createElement("canvas");
         cv.width = W; cv.height = H;
         const ctx = cv.getContext("2d");
         const bg = ctx.createLinearGradient(0, 0, W * 0.4, H);
-        bg.addColorStop(0, "#22503d"); bg.addColorStop(1, "#173628");
+        bg.addColorStop(0, "#17171b"); bg.addColorStop(1, "#1e2450");
         ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
         const glow = ctx.createRadialGradient(W * 0.9, 120, 0, W * 0.9, 120, 620);
-        glow.addColorStop(0, "rgba(242,184,198,0.5)"); glow.addColorStop(1, "rgba(242,184,198,0)");
+        glow.addColorStop(0, "rgba(143,90,214,0.5)"); glow.addColorStop(1, "rgba(143,90,214,0)");
         ctx.fillStyle = glow; ctx.fillRect(0, 0, W, H);
 
-        const serif = '"Gowun Batang", "Noto Serif KR", serif';
+        const serif = '"Pretendard", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif';
         const sans = '"Pretendard", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif';
         ctx.textAlign = "center";
-        ctx.fillStyle = "#f7f1e8";
+        ctx.fillStyle = "#f4f4f6";
         ctx.font = `700 34px ${sans}`;
         ctx.fillText("S L O W   B L O S S O M", W / 2, 190);
-        ctx.fillStyle = "#f2b8c6";
+        ctx.fillStyle = "#d8c4fa";
         ctx.font = `700 40px ${sans}`;
         ctx.fillText("MBTI 연애 궁합", W / 2, 270);
 
-        ctx.fillStyle = "#f7f1e8";
+        ctx.fillStyle = "#f4f4f6";
         ctx.font = `700 54px ${sans}`;
         ctx.fillText(`${r.me} ${r.myType}  ♥  ${r.you} ${r.yourType}`, W / 2, 430);
-        ctx.fillStyle = "rgba(247,241,232,0.7)";
+        ctx.fillStyle = "rgba(244,244,246,0.7)";
         ctx.font = `500 36px ${sans}`;
         ctx.fillText(STAGE_LABEL[r.stage], W / 2, 495);
 
-        ctx.fillStyle = "#f7f1e8";
+        ctx.fillStyle = "#f4f4f6";
         ctx.font = `700 280px ${serif}`;
         const scoreText = String(r.sc.total);
         const sw = ctx.measureText(scoreText).width;
@@ -272,28 +323,28 @@
         r.sc.sub.forEach((v, i) => {
             const y = 1200 + i * 140;
             ctx.textAlign = "left";
-            ctx.fillStyle = "#f7f1e8";
+            ctx.fillStyle = "#f4f4f6";
             ctx.font = `600 42px ${sans}`;
             ctx.fillText(SUBS[i].label, x0, y + 14);
-            ctx.fillStyle = "rgba(247,241,232,0.18)";
+            ctx.fillStyle = "rgba(244,244,246,0.18)";
             ctx.beginPath(); ctx.roundRect(barX, y - 12, barW, 24, 12); ctx.fill();
-            ctx.fillStyle = "#f2b8c6";
+            ctx.fillStyle = "#d8c4fa";
             ctx.beginPath(); ctx.roundRect(barX, y - 12, barW * v / 100, 24, 12); ctx.fill();
             ctx.textAlign = "right";
-            ctx.fillStyle = "#f7f1e8";
+            ctx.fillStyle = "#f4f4f6";
             ctx.font = `700 42px ${sans}`;
             ctx.fillText(String(v), W - 150, y + 14);
         });
 
         ctx.textAlign = "center";
-        ctx.fillStyle = "#f2b8c6";
+        ctx.fillStyle = "#d8c4fa";
         ctx.font = `700 40px ${sans}`;
         ctx.fillText("나도 궁합 보기", W / 2, 1700);
-        ctx.fillStyle = "rgba(247,241,232,0.8)";
+        ctx.fillStyle = "rgba(244,244,246,0.8)";
         ctx.font = `500 36px ${sans}`;
         ctx.fillText("slowblossom.onrender.com/love/match", W / 2, 1765);
         ctx.fillText("@slowblossom.daegu", W / 2, 1820);
-        ctx.fillStyle = "rgba(247,241,232,0.5)";
+        ctx.fillStyle = "rgba(244,244,246,0.5)";
         ctx.font = `500 26px ${sans}`;
         ctx.fillText("재미로 보는 참고 지표입니다", W / 2, 1880);
         return cv;
@@ -334,17 +385,31 @@
         const input = steps[current].querySelector("input:not([type=radio])");
         if (!input) return;
         if (!input.value.trim()) { input.reportValidity(); return; }
+        if (current === 0) window.sbHit?.("match_start");
         showStep(current + 1);
     }
 
     form.querySelectorAll(".match-next").forEach(btn => btn.addEventListener("click", nameStepNext));
-    form.addEventListener("submit", ev => { ev.preventDefault(); nameStepNext(); });
+    form.addEventListener("submit", ev => { ev.preventDefault(); });
+    // Enter: 이름은 다음으로, 고른 답이 있으면 그 답으로 (한글을 쓰는 중이면 기다린다)
+    form.addEventListener("keydown", ev => {
+        if (ev.key !== "Enter" || ev.isComposing || ev.target.tagName !== "INPUT") return;
+        ev.preventDefault();
+        if (ev.target.type !== "radio") nameStepNext();
+        else if (ev.target.checked) choose(ev.target);
+    });
     back.addEventListener("click", () => showStep(Math.max(0, current - 1)));
     // change가 아닌 click: 이전으로 돌아가 같은 답을 다시 눌러도 다음으로 넘어가게
-    form.addEventListener("click", ev => {
-        if (ev.target.type !== "radio") return;
-        if (ev.target.name === "stage") setTimeout(analyze, 200);
+    // 키보드 방향키로 고르는 중에는 넘기지 않는다 (방향키도 click을 내지만 좌표가 0,0이다)
+    function choose(radio) {
+        if (radio.name === "stage") setTimeout(analyze, 200);
         else setTimeout(() => showStep(current + 1), 200);
+    }
+    let arrow = 0;
+    form.addEventListener("keydown", ev => { if (ev.key.startsWith("Arrow") || ev.key === " ") arrow = Date.now(); }, true);
+    form.addEventListener("click", ev => {
+        if (ev.target.type !== "radio" || Date.now() - arrow < 80) return;
+        choose(ev.target);
     });
 
     // ── 분석 중 연출 ──
@@ -370,10 +435,19 @@
         loading.hidden = false;
         loading.scrollIntoView({ behavior: "smooth", block: "center" });
         msgs.forEach((msg, i) => setTimeout(() => { text.textContent = msg; }, i * 800));
+        window.sbHit?.("match_done");
         setTimeout(() => { loading.hidden = true; render(result); }, msgs.length * 800);
     }
 
     // 테스트·점검용: 화면 연출 없이 결과를 계산한다
     window.__mbtiMatch = { build, render, drawCard };
     showStep(0);
+    // 다른 화면에 갔다가 뒤로 오면 보던 결과를 다시 보여 준다
+    try {
+        const kept = JSON.parse(sessionStorage.getItem("sb-result") || "null");
+        if (kept && D.types[kept.myType] && D.types[kept.yourType] && STAGE_LABEL[kept.stage] && performance.getEntriesByType("navigation")[0]?.type !== "navigate") {
+            form.hidden = true;
+            render(build(kept));
+        }
+    } catch { /* 저장이 막힌 브라우저 */ }
 })();

@@ -1,0 +1,298 @@
+using System.Text.Json;
+using Microsoft.EntityFrameworkCore;
+using RotationDating.Web.Data;
+using RotationDating.Web.Models;
+using RotationDating.Web.Services.ApplicationForm;
+
+namespace RotationDating.Web.Services.LoveLibrary;
+
+// 스마트스토어 주문: 결제하면 StoreSyncService가 등록하고 문자로 링크를 보내요. 손님은 링크만 누르면 열려요
+public static class StoreOrderEndpoints
+{
+    public const string Method = "스마트스토어";
+
+    public static void Map(WebApplication app)
+    {
+        app.MapGet("/love/o/{token}", LinkAsync);
+        app.MapPost("/love/open/check", OpenAsync)
+            .RequireRateLimiting(ApplicationFormEndpoints.SubmitRateLimitPolicy).DisableAntiforgery();
+        app.MapPost("/love/report/{token}/input", ReportInputAsync)
+            .RequireRateLimiting(ApplicationFormEndpoints.SubmitRateLimitPolicy).DisableAntiforgery();
+        app.MapPost("/admin/love/store/add", AddAsync)
+            .RequireAuthorization(p => p.RequireRole(AuthRoles.Admin)).DisableAntiforgery();
+        app.MapPost("/admin/love/store/{id:int}/cancel", CancelAsync)
+            .RequireAuthorization(p => p.RequireRole(AuthRoles.Admin)).DisableAntiforgery();
+        app.MapPost("/admin/love/store/{id:int}/unhold", UnholdAsync)
+            .RequireAuthorization(p => p.RequireRole(AuthRoles.Admin)).DisableAntiforgery();
+        app.MapPost("/love/open/resend", ResendAsync)
+            .RequireRateLimiting(ApplicationFormEndpoints.SubmitRateLimitPolicy).DisableAntiforgery();
+        app.MapPost("/admin/love/store/sync", SyncAsync)
+            .RequireAuthorization(p => p.RequireRole(AuthRoles.Admin)).DisableAntiforgery();
+    }
+
+    // 설정에 넣은 스마트스토어 상품 주소 (Render 환경 변수 Store__ebook 등). https 주소만 써요
+    public static string? BuyUrl(IConfiguration configuration, LoveProduct product) =>
+        Uri.TryCreate(product.StoreUrl is { Length: > 0 } saved ? saved : configuration[$"Store:{product.Key}"], UriKind.Absolute, out var uri) && uri.Scheme == Uri.UriSchemeHttps
+            ? uri.ToString() : null;
+
+    private static string Digits(string? value) => new((value ?? "").Where(char.IsAsciiDigit).ToArray());
+
+    // 2027년부터 주문번호 모양이 바뀐다고 해서 영문도 받아요
+    private static string OrderNo(string? value) => new((value ?? "").Where(char.IsAsciiLetterOrDigit).ToArray());
+
+    // 같은 주문을 동시에 두 번 열어도 이용권이 하나만 생기게
+    private static readonly SemaphoreSlim OpenLock = new(1, 1);
+
+    private static async Task<StoreOrder?> FindAsync(AppDbContext db, string token) =>
+        token.Length != 32 ? null : await db.StoreOrders.FirstOrDefaultAsync(o => o.OpenToken == token && o.Status == "paid" && o.CanceledAt == null);
+
+    // 문자로 받은 링크. 처음이면 환불 규정에 동의하는 화면으로, 이미 열었던 것이면 바로 상품으로
+    private static async Task<IResult> LinkAsync(string token, HttpContext context, IDbContextFactory<AppDbContext> dbFactory, EBookStore store)
+    {
+        context.Response.Headers["Referrer-Policy"] = "no-referrer";
+        await using var db = await dbFactory.CreateDbContextAsync();
+        if (await FindAsync(db, token) is not { } row)
+            return Results.Redirect("/love/open?error=none");
+        if (row.CoachOrderId is null || row.HoldReason is not null || await OpenOneAsync(context, db, store, row) is not { } url)
+            return Results.Redirect($"/love/open?t={token}");
+        return Results.Redirect(url);
+    }
+
+    private static async Task<IResult> OpenAsync(HttpContext context, IDbContextFactory<AppDbContext> dbFactory, EBookStore store)
+    {
+        var form = await context.Request.ReadFormAsync();
+        var token = form["t"].ToString();
+        await OpenLock.WaitAsync();
+        try
+        {
+            await using var db = await dbFactory.CreateDbContextAsync();
+            if (await FindAsync(db, token) is not { } row)
+                return Results.Redirect("/love/open?error=none");
+            if (row.HoldReason is not null)
+                return Results.Redirect($"/love/open?t={token}");
+            // 첫 이용은 이 브라우저에서도 한 번만
+            if (row.Product == LoveProducts.CoachFirst.Key && row.CoachOrderId is null && await LovePayEndpoints.UsedFirstAsync(context, db))
+            {
+                row.HoldReason = "이 브라우저에서 첫 이용을 이미 썼어요";
+                await db.SaveChangesAsync();
+                return Results.Redirect($"/love/open?t={token}");
+            }
+            if (form["agree"] != "1")
+                return Results.Redirect($"/love/open?t={token}&error=agree");
+            return Results.Redirect(await OpenOneAsync(context, db, store, row) ?? $"/love/open?t={token}&error=file");
+        }
+        finally
+        {
+            OpenLock.Release();
+        }
+    }
+
+    private static async Task<IResult> ResendAsync(HttpContext context, StoreSyncService sync)
+    {
+        var phone = Digits((await context.Request.ReadFormAsync())["phone"]);
+        if (phone.Length is < 10 or > 11 || !phone.StartsWith("01"))
+            return Results.Redirect("/love/open?error=phone");
+        // 문자를 보냈는지에 따라 걸리는 시간이 달라 보이지 않게 뒤에서 해요
+        _ = Task.Run(() => sync.ResendAsync(phone, CancellationToken.None));
+        return Results.Redirect("/love/open?sent=1");
+    }
+
+    private static async Task<IResult> SyncAsync(StoreSyncService sync)
+    {
+        await sync.RunAsync(CancellationToken.None);
+        return Results.Redirect("/admin/love/coach#store");
+    }
+
+    // 스마트스토어에서 읽은 주문
+    public static Task<bool> RegisterAsync(AppDbContext db, CommerceOrder o, LoveProduct product) =>
+        RegisterAsync(db, o.OrderNo, o.Phone, product, false, o.Status == "PAYMENT_WAITING" ? "waiting" : "paid", o.Amount, o.PaidAt, o.BuyerNo);
+
+    // 주문을 적어 둬요. reopen: 닫았던 주문을 관리자가 다시 열 때만
+    public static async Task<bool> RegisterAsync(AppDbContext db, string orderNo, string? phone, LoveProduct product, bool reopen,
+        string status = "paid", int? amount = null, DateTime? paidAt = null, string? buyerNo = null)
+    {
+        orderNo = OrderNo(orderNo);
+        var row = await db.StoreOrders.FirstOrDefaultAsync(o => o.OrderNo == orderNo && o.Product == product.Key);
+        var nowPaid = row is { Status: "waiting", CanceledAt: null } && status == "paid";
+        if (row is not null && !nowPaid && !(reopen && row.CanceledAt is not null))
+            return false;
+        if (row is null)
+            db.StoreOrders.Add(row = new StoreOrder { OrderNo = orderNo, Product = product.Key });
+        var digits = Digits(phone);
+        row.Phone = digits.Length >= 10 ? digits : null;
+        row.PhoneTail = digits.Length >= 4 ? digits[^4..] : "";
+        row.OpenToken = LovePayEndpoints.NewToken();
+        row.Status = status;
+        row.Amount = amount ?? product.Price;
+        row.PaidAt = status == "paid" ? paidAt ?? DateTime.UtcNow : null;
+        row.BuyerNo = buyerNo;
+        row.CoachOrderId = null;
+        row.OpenedAt = null;
+        row.CanceledAt = null;
+        row.CloseReason = null;
+        row.SmsSentAt = null;
+        row.SmsTries = 0;
+        row.SmsNote = null;
+        row.HoldReason = null;
+        // 첫 이용은 한 사람에 한 번: 같은 번호나 같은 네이버 구매자가 전에 샀으면 열지 않고 환불을 기다려요
+        if (product == LoveProducts.CoachFirst && status == "paid")
+        {
+            var (mine, tel) = (row.Id, row.Phone);
+            if (await db.StoreOrders.AnyAsync(o => o.Id != mine && o.Product == product.Key && o.Status == "paid" && o.CanceledAt == null
+                    && o.HoldReason == null && (tel != null && o.Phone == tel || buyerNo != null && o.BuyerNo == buyerNo)))
+                row.HoldReason = "첫 이용을 전에 산 손님이에요";
+        }
+        await db.SaveChangesAsync();
+        return true;
+    }
+
+    private static async Task<string?> OpenOneAsync(HttpContext context, AppDbContext db, EBookStore store, StoreOrder row)
+    {
+        if (LoveProducts.Find(row.Product) is not { } product)
+            return null;
+        var order = row.CoachOrderId is int id ? await db.CoachOrders.FirstOrDefaultAsync(o => o.Id == id) : null;
+        if (order is null)
+        {
+            order = new CoachOrder
+            {
+                OrderId = "store-" + LovePayEndpoints.NewToken()[..24],
+                Product = product.Key,
+                Amount = row.Amount ?? product.Price,
+                Status = "done",
+                Method = Method,
+                Note = row.OrderNo,
+                ApprovedAt = DateTime.UtcNow
+            };
+            if (product.Questions > 0)
+            {
+                // 이 브라우저에서 앞서 쓰던 질문권이 있으면 이야기를 이어 가요
+                var before = LovePayEndpoints.ReadTokens(context, LoveCoachEndpoints.PassCookie);
+                var parent = product == LoveProducts.CoachTen && before.Count > 0
+                    ? await db.CoachPasses.Where(p => p.Token == before[0]).Select(p => (int?)p.Id).FirstOrDefaultAsync() : null;
+                var pass = new CoachPass
+                {
+                    Token = LovePayEndpoints.NewToken(),
+                    Label = $"{Method} {row.OrderNo}",
+                    MaxQuestions = product.Questions,
+                    ExpiresAt = DateTime.UtcNow.AddDays(product.Days),
+                    ParentPassId = parent
+                };
+                db.CoachPasses.Add(pass);
+                await db.SaveChangesAsync();
+                order.CoachPassId = pass.Id;
+            }
+            else
+            {
+                if (product == LoveProducts.EBook)
+                {
+                    if (await LovePayEndpoints.PaidBookAsync(db, store) is not { } book)
+                        return null;
+                    order.EBookId = book.Id;
+                }
+                order.AccessToken = LovePayEndpoints.NewToken();
+            }
+            db.CoachOrders.Add(order);
+            await db.SaveChangesAsync();
+            row.CoachOrderId = order.Id;
+            row.OpenedAt = DateTime.UtcNow;
+            await db.SaveChangesAsync();
+        }
+        return await LovePayEndpoints.RememberOrderAsync(context, db, order);
+    }
+
+    // 스마트스토어에서 산 리포트: 열고 나서 두 사람 이야기를 적어요 (한 번만)
+    private static async Task<IResult> ReportInputAsync(string token, HttpContext context, IDbContextFactory<AppDbContext> dbFactory, LoveCoachService coach)
+    {
+        await using var db = await dbFactory.CreateDbContextAsync();
+        if (await LovePayEndpoints.OwnedAsync(db, token, LoveProducts.Report) is not { } order)
+            return Results.Json(new { error = "이용권을 찾지 못했어요. 주문 확인에서 다시 열어 주세요." }, statusCode: 404);
+        if (order.InputJson is not null)
+            return Results.Json(new { ok = true });
+        var input = ReportInput.FromForm(await context.Request.ReadFormAsync());
+        if (input.Error() is { } error)
+            return Results.Json(new { error }, statusCode: 400);
+        // AI가 답을 못 해도(붐빔) 낱말 확인은 이미 했으니 막지 않아요
+        if (await coach.IsRiskyAsync(input.Worry, context.RequestAborted) == true)
+            return Results.Json(new { error = LoveReportService.OpenedSafetyNotice }, statusCode: 400);
+        var json = JsonSerializer.Serialize(input);
+        await db.CoachOrders.Where(o => o.Id == order.Id && o.InputJson == null)
+            .ExecuteUpdateAsync(s => s.SetProperty(o => o.InputJson, json));
+        return Results.Json(new { ok = true });
+    }
+
+    private static async Task<IResult> AddAsync(HttpContext context, IDbContextFactory<AppDbContext> dbFactory, StoreSyncService sync)
+    {
+        var form = await context.Request.ReadFormAsync();
+        var orderNo = OrderNo(form["orderNo"]);
+        if (orderNo.Length is < 8 or > 40 || Digits(form["phone"]).Length is < 10 or > 12 || LoveProducts.Find(form["product"]) is not { } product)
+            return Results.Redirect("/admin/love/coach?store=input#store");
+        await using var db = await dbFactory.CreateDbContextAsync();
+        if (!await RegisterAsync(db, orderNo, form["phone"], product, reopen: true))
+            return Results.Redirect("/admin/love/coach?store=dup#store");
+        await sync.RunAsync(CancellationToken.None);
+        return Results.Redirect("/admin/love/coach?store=ok#store");
+    }
+
+    // 운영자가 닫기: 환불 / 재배포 의심 / 기타
+    private static async Task<IResult> CancelAsync(int id, HttpContext context, IDbContextFactory<AppDbContext> dbFactory)
+    {
+        var form = await context.Request.ReadFormAsync();
+        var reason = form["reason"].ToString() switch { "refund" => "환불", "share" => "재배포 의심", _ => "기타" };
+        await using var db = await dbFactory.CreateDbContextAsync();
+        if (await db.StoreOrders.AsNoTracking().FirstOrDefaultAsync(o => o.Id == id) is { } row)
+        {
+            await CloseAsync(db, row.OrderNo, row.Product, reason == "환불" ? "returned" : null, reason);
+            await LoveAdminEndpoints.LogAsync(db, context, "stop", $"order:{id}", reason);
+        }
+        return Results.Redirect("/admin/love/coach?store=cancel#store");
+    }
+
+    // 첫 이용을 또 샀다고 멈춘 주문을 운영자가 그래도 열어 줄 때
+    private static async Task<IResult> UnholdAsync(int id, HttpContext context, IDbContextFactory<AppDbContext> dbFactory, StoreSyncService sync)
+    {
+        await using var db = await dbFactory.CreateDbContextAsync();
+        if (await db.StoreOrders.FirstOrDefaultAsync(o => o.Id == id && o.HoldReason != null) is { } row)
+        {
+            row.HoldReason = null;
+            row.SmsSentAt = null;
+            row.SmsTries = 0;
+            await db.SaveChangesAsync();
+            await LoveAdminEndpoints.LogAsync(db, context, "stop", $"order:{id}", "멈춘 주문을 열어 줌");
+            await sync.RunAsync(CancellationToken.None);
+        }
+        return Results.Redirect("/admin/love/coach?store=ok#store");
+    }
+
+    // 환불·취소한 주문을 여기서도 닫아요 (돈은 스마트스토어가 돌려줘요)
+    public static async Task CloseAsync(AppDbContext db, string orderNo, string product, string? status, string? reason)
+    {
+        orderNo = OrderNo(orderNo);
+        // 손님이 여는 도중에 취소해도 이용권이 남지 않게
+        await OpenLock.WaitAsync();
+        try
+        {
+            var row = await db.StoreOrders.FirstOrDefaultAsync(o => o.OrderNo == orderNo && o.Product == product);
+            if (row is null)
+                return;
+            await db.Entry(row).ReloadAsync();
+            // 운영자가 먼저 닫은 주문도 실제 환불되면 상태를 맞춰요
+            if (row.CanceledAt is not null && (status is null || row.Status == status))
+                return;
+            row.Status = status ?? row.Status;
+            row.CloseReason ??= reason;
+            row.CanceledAt = DateTime.UtcNow;
+            if (row.CoachOrderId is int orderId && await db.CoachOrders.FirstOrDefaultAsync(o => o.Id == orderId) is { } order)
+            {
+                order.Status = "canceled";
+                order.CanceledAt = DateTime.UtcNow;
+                if (order.CoachPassId is int passId && await db.CoachPasses.FirstOrDefaultAsync(p => p.Id == passId) is { } pass)
+                    pass.MaxQuestions = await LoveCoachEndpoints.UsedAsync(db, pass.Id);
+            }
+            await db.SaveChangesAsync();
+        }
+        finally
+        {
+            OpenLock.Release();
+        }
+    }
+}

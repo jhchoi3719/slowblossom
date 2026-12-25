@@ -1,0 +1,376 @@
+@page "/admin/love/coach"
+@attribute [Authorize(Roles = "Admin")]
+@using Microsoft.AspNetCore.Authorization
+@using Microsoft.EntityFrameworkCore
+@using RotationDating.Web.Services.LoveLibrary
+@inject IDbContextFactory<AppDbContext> DbFactory
+@inject StoreSyncService Sync
+@inject InstagramClient Instagram
+@inject EBookStore Books
+@inject IConfiguration Configuration
+
+<PageTitle>연애 서재 운영</PageTitle>
+
+<div class="page ops">
+    <header class="page-header">
+        <a href="/admin/love" class="back-link">← 설문·전자책</a>
+        <h1>연애 서재 운영</h1>
+        <p class="subtitle">주문, 이용권, AI 생성, 가격을 여기서 봐요. 이름과 번호는 가려져 있고, 볼 때 적은 사유가 기록돼요.</p>
+    </header>
+
+    @if (NoteText is not null)
+    {
+        <p class="alert @(Bad ? "alert-danger" : "alert-success")">@NoteText</p>
+    }
+
+    <section class="ops-cards" aria-label="오늘">
+        <div class="ops-card is-main"><span>오늘 매출</span><b>@((_todayPaid - _todayBack).ToString("N0"))원</b><small>결제 @(_todayPaid.ToString("N0"))원 − 취소·환불 @(_todayBack.ToString("N0"))원</small></div>
+        <div class="ops-card"><span>오늘 주문</span><b>@(_todayCount)건</b><small>스마트스토어 @_todayStore · 카드 @(_todayCount - _todayStore)</small></div>
+        @foreach (var (key, label) in States)
+        {
+            <a class="ops-card @(State == key ? "is-active" : "")" href="/admin/love/coach?state=@key#store"><span>@label</span><b>@(_states.GetValueOrDefault(key))건</b><small>전체 기간</small></a>
+        }
+    </section>
+
+    @if (_todo.Count > 0)
+    {
+        <section class="card love-admin-form ops-todo">
+            <h2>지금 볼 것</h2>
+            <ul>@foreach (var (text, link) in _todo) {<li><a href="@link">@text</a></li>}</ul>
+        </section>
+    }
+
+    <section class="card love-admin-form" id="stats">
+        <h2>방문과 구매 흐름 (최근 14일)</h2>
+        <div class="ops-scroll"><table class="table">
+            <thead><tr><th>들어온 곳</th>@foreach (var ev in LoveHousekeeping.Events) {<th>@ev.Label</th>}</tr></thead>
+            <tbody>
+                @foreach (var g in _stats.GroupBy(s => s.Source).OrderByDescending(g => g.Sum(s => s.Count)).Take(15))
+                {
+                    <tr><td>@(g.Key == "direct" ? "바로 들어옴" : g.Key)</td>@foreach (var ev in LoveHousekeeping.Events) {<td>@g.Where(s => s.Event == ev.Key).Sum(s => s.Count).ToString("N0")</td>}</tr>
+                }
+                <tr><td><b>모두</b></td>@foreach (var ev in LoveHousekeeping.Events) {<td><b>@_stats.Where(s => s.Event == ev.Key).Sum(s => s.Count).ToString("N0")</b></td>}</tr>
+            </tbody>
+        </table></div>
+        <p class="member-meta">링크 뒤에 ?utm_source=reel1 처럼 붙이면 어느 글에서 왔는지 따로 세요. (영문 소문자·숫자 20자까지)</p>
+    </section>
+
+    <section class="card love-admin-form" id="store">
+        <h2>주문 @(State is null ? "" : "· " + States.FirstOrDefault(s => s.Key == State).Label)</h2>
+        <details>
+            <summary>주문 직접 등록</summary>
+            <form method="post" action="/admin/love/store/add" class="love-admin-fields">
+                <label>주문번호 <input name="orderNo" class="input" maxlength="40" required autocomplete="off" /></label>
+                <label>휴대폰 번호 <input name="phone" class="input" type="tel" maxlength="16" required autocomplete="off" /></label>
+                <label>상품
+                    <select name="product" class="input" required>
+                        <option value="">골라 주세요</option>
+                        @foreach (var p in LoveProducts.All) {<option value="@p.Key">@p.OrderName · @p.PriceText</option>}
+                    </select>
+                </label>
+                <button type="submit" class="btn btn-primary">주문 등록</button>
+            </form>
+        </details>
+        @if (_store.Count == 0) {<p class="member-meta">주문이 없어요.</p>}
+        else
+        {
+            <div class="ops-scroll"><table class="table">
+                <thead><tr><th>시각</th><th>주문</th><th>상품</th><th>금액</th><th>상태</th><th>이용</th><th></th></tr></thead>
+                <tbody>
+                    @foreach (var o in _store)
+                    {
+                        <tr>
+                            <td>@((o.PaidAt ?? o.CreatedAt).AddHours(9).ToString("MM-dd HH:mm"))</td>
+                            <td>@Mask.Order(o.OrderNo)<br /><small>@Mask.Phone(o.Phone)</small></td>
+                            <td>@(LoveProducts.Find(o.Product)?.OrderName ?? o.Product)</td>
+                            <td>@(o.Amount?.ToString("N0"))</td>
+                            <td><span class="ops-tag is-@o.Status">@States.FirstOrDefault(s => s.Key == o.Status).Label</span>@if (o.HoldReason is not null) {<br /><b class="ops-red">환불 필요: @o.HoldReason</b>}</td>
+                            <td>@(o.CanceledAt is not null ? $"닫음{(o.CloseReason is null ? "" : " · " + o.CloseReason)}" : o.Status == "waiting" ? "입금 기다리는 중" : o.OpenedAt is not null ? "열었어요" : "아직 안 열었어요")
+                                @if (o.CanceledAt is null && o.Status == "paid") {<br /><small>@(o.SmsSentAt is { } sent ? $"문자 {sent.AddHours(9):MM-dd HH:mm}" : o.SmsNote is { } note ? $"문자 실패: {note}" : "문자 안 보냄")</small>}</td>
+                            <td class="ops-do">
+                                <RevealForm Target="@($"order:{o.Id}")" Label="번호·링크 보기" />
+                                @if (o.HoldReason is not null && o.CanceledAt is null)
+                                {
+                                    <form method="post" action="/admin/love/store/@o.Id/unhold" onsubmit="return confirm('첫 이용을 한 번 더 열어 줄까요?');"><button type="submit" class="btn btn-sm btn-secondary">그래도 열어 주기</button></form>
+                                }
+                                @if (o.CanceledAt is null && o.Status == "paid")
+                                {
+                                    <details class="ops-reveal"><summary>권한 회수</summary>
+                                        <form method="post" action="/admin/love/store/@o.Id/cancel" onsubmit="return confirm('이 주문을 닫을까요? 손님이 더 이상 열 수 없어요. 돈은 스마트스토어에서 따로 환불해 주세요.');">
+                                            <select name="reason" class="input" aria-label="사유"><option value="refund">환불</option><option value="share">재배포 의심</option><option value="etc">기타</option></select>
+                                            <button type="submit" class="btn btn-sm btn-secondary">닫기</button>
+                                        </form>
+                                    </details>
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table></div>
+        }
+        @if (_orders.Count > 0)
+        {
+            <details>
+                <summary>카드 결제(토스) @(_orders.Count)건</summary>
+                <div class="ops-scroll"><table class="table">
+                    <thead><tr><th>시각</th><th>상품</th><th>상태</th><th>금액</th><th></th></tr></thead>
+                    <tbody>
+                        @foreach (var o in _orders)
+                        {
+                            var used = _used.GetValueOrDefault(o.CoachPassId ?? 0);
+                            <tr>
+                                <td>@o.CreatedAt.AddHours(9).ToString("MM-dd HH:mm")</td>
+                                <td>@(LoveProducts.Find(o.Product)?.OrderName ?? o.Product)</td>
+                                <td>@StatusText(o.Status)@if (o.Note is not null) {<br /><small>@o.Note</small>}</td>
+                                <td>@o.Amount.ToString("N0")</td>
+                                <td>@if (o.Status == "done")
+                                    {
+                                        <form method="post" action="/admin/love/coach/refund/@o.Id" onsubmit="return confirm('@(LovePayEndpoints.RefundAmount(o, used).ToString("N0"))원을 환불할까요? 되돌릴 수 없어요.');"><button type="submit" class="btn btn-sm btn-secondary">환불</button></form>
+                                    }</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table></div>
+            </details>
+        }
+    </section>
+
+    <section class="card love-admin-form" id="passes">
+        <h2>이용권과 대화</h2>
+        <form method="post" action="/admin/love/ops/pass" class="love-admin-fields">
+            <label>메모 <input name="label" class="input" maxlength="50" placeholder="예) 이벤트 당첨" autocomplete="off" /></label>
+            <label>종류 <select name="product" class="input"><option value="coach3">질문 3번 · 365일</option><option value="coach10">질문 10번 · 30일</option></select></label>
+            <button type="submit" class="btn btn-primary">이용권 발급</button>
+        </form>
+        @if (_soon.Count > 0)
+        {
+            <p class="alert alert-warning">7일 안에 끝나는데 질문이 남은 이용권이 @(_soon.Count)개 있어요: @string.Join(", ", _soon.Take(10).Select(p => $"#{p.Id} ({p.ExpiresAt!.Value.AddHours(9):M/d}까지 {p.MaxQuestions - _used.GetValueOrDefault(p.Id)}번)"))</p>
+        }
+        <div class="ops-scroll"><table class="table">
+            <thead><tr><th>#</th><th>만든 날</th><th>질문</th><th>끝나는 날</th><th>대화</th><th></th></tr></thead>
+            <tbody>
+                @foreach (var p in _passes)
+                {
+                    <tr class="@(Made == p.Id ? "ops-new" : "")">
+                        <td>@p.Id</td>
+                        <td>@p.CreatedAt.AddHours(9).ToString("MM-dd HH:mm")</td>
+                        <td>@_used.GetValueOrDefault(p.Id) / @p.MaxQuestions</td>
+                        <td>@(p.SuspendedAt is not null ? "멈춤" : p.ExpiresAt is not { } end ? "기한 없음" : p.IsExpired ? "끝남" : end.AddHours(9).ToString("yyyy-MM-dd"))</td>
+                        <td>@if (_crisis.Contains(p.Id)) {<b class="ops-red">⚠ 위기 표현</b>} else {<text>-</text>}</td>
+                        <td class="ops-do">
+                            <RevealForm Target="@($"pass:{p.Id}")" Label="대화·링크 보기" />
+                            <form method="post" action="/admin/love/ops/pass/@p.Id/suspend"><button type="submit" class="btn btn-sm btn-secondary">@(p.SuspendedAt is null ? "멈추기" : "다시 켜기")</button></form>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table></div>
+    </section>
+
+    <section class="card love-admin-form" id="reports">
+        <h2>AI 생성</h2>
+        <p class="member-meta">리포트: 완료 @(_gen.GetValueOrDefault("done")) · 만드는 중 @(_gen.GetValueOrDefault("making")) · 실패 @(_gen.GetValueOrDefault("failed")) · 내용 적기 전 @(_gen.GetValueOrDefault("wait")) / 코치 답변 실패: 최근 7일 @(_coachFails)건</p>
+        <div class="ops-scroll"><table class="table">
+            <thead><tr><th>#</th><th>시각</th><th>상태</th><th>시도</th><th></th></tr></thead>
+            <tbody>
+                @foreach (var r in _reports)
+                {
+                    <tr>
+                        <td>@r.Id</td>
+                        <td>@((r.GenAt ?? r.CreatedAt).AddHours(9).ToString("MM-dd HH:mm"))</td>
+                        <td><span class="ops-tag is-@Gen(r)">@GenText(r)</span>@if (Gen(r) == "failed") {<br /><small>@r.GenNote</small>}</td>
+                        <td>@r.GenTries</td>
+                        <td class="ops-do"><RevealForm Target="@($"report:{r.Id}")" Label="내용 보기" />
+                            @if (Gen(r) == "failed") {<form method="post" action="/admin/love/ops/report/@r.Id/retry"><button type="submit" class="btn btn-sm btn-primary">다시 만들기</button></form>}</td>
+                    </tr>
+                }
+            </tbody>
+        </table></div>
+    </section>
+
+    <section class="card love-admin-form" id="products">
+        <h2>상품 가격과 문구</h2>
+        <p class="member-meta">저장하면 사이트의 모든 화면이 바로 바뀌어요. 손님이 실제로 내는 돈은 스마트스토어 판매가라서, 스마트스토어에서도 같은 값으로 바꿔 주세요. 다르면 여기에 빨갛게 떠요.</p>
+        @foreach (var p in LoveProducts.All)
+        {
+            var url = StoreOrderEndpoints.BuyUrl(Configuration, p);
+            <form method="post" action="/admin/love/ops/product/@p.Key" class="love-admin-fields ops-product">
+                <label>이름 <input name="name" class="input" value="@p.OrderName" maxlength="60" required /></label>
+                <label>가격(원) <input name="price" class="input" type="number" min="100" max="1000000" value="@p.Price" required /></label>
+                <label class="is-wide">한 줄 소개 <textarea name="copy" class="input" rows="2" maxlength="200" required>@p.Copy</textarea></label>
+                <label class="is-wide">스마트스토어 상품 주소 <input name="url" class="input" type="url" value="@(p.StoreUrl ?? url)" placeholder="https://smartstore.naver.com/…/products/…" /></label>
+                <button type="submit" class="btn btn-primary">저장</button>
+                <span class="member-meta">@if (url is null) {<b class="ops-red">상품 주소가 없어서 아직 살 수 없어요</b>}
+                    else if (p.StorePrice is { } sp && sp != p.Price) {<b class="ops-red">스마트스토어는 @(sp.ToString("N0"))원이에요. 가격이 달라요!</b>}
+                    else if (p.StorePrice is not null) {<text>스마트스토어 가격과 같아요</text>}
+                    else {<text>스마트스토어 가격은 아직 확인 못 했어요</text>}</span>
+            </form>
+        }
+        <form method="post" action="/admin/love/ops/book" enctype="multipart/form-data" class="love-admin-fields ops-product">
+            <label class="is-wide">유료 전자책 PDF 바꾸기 (지금: @(_book is null ? "없음" : $"{_book.Title} · {_bookSize}"))
+                <input class="input" type="file" name="file" accept="application/pdf,.pdf" required /></label>
+            <button type="submit" class="btn btn-primary">파일 바꾸기</button>
+            <span class="member-meta">이미 산 손님도 새 파일로 열려요. 앞 파일은 보관돼요.</span>
+        </form>
+    </section>
+
+    <section class="card love-admin-form" id="links">
+        <h2>연결 상태</h2>
+        <ul class="member-meta">
+            <li>스마트스토어 주문 읽기: @(!Sync.ReadsOrders ? "연결 전 (Commerce 키 필요)" : Sync.LastError is { } e ? $"문제 있음 · {e}" : Sync.LastOkAt is { } t ? $"켜짐 · {t.AddHours(9):MM-dd HH:mm}에 확인" : "켜짐 · 첫 확인 중")</li>
+            <li>링크 문자: @(Sync.SendsSms ? "켜짐" : "연결 전 (Solapi 키 필요)")</li>
+            <li>AI 키: 결제가 연결된 Gemini 키를 써야 해요. 무료 키는 손님 글이 Google 제품 개선에 쓰일 수 있어요.</li>
+            <li>인스타 DM: @(Instagram.IsEnabled ? "켜짐" : "연결 전 (Instagram 키 필요)")</li>
+        </ul>
+        <p class="member-meta">백업은 하루 한 번 서버에 저장되고 7개를 남겨요. 서버가 통째로 사라질 때를 대비해 일주일에 한 번은 내려받아 두세요.</p>
+        <RevealForm Action="/admin/love/ops/backup" Label="전체 백업 내려받기 (개인정보 포함)" />
+        @if (Sync.ReadsOrders)
+        {
+            <form method="post" action="/admin/love/store/sync"><button type="submit" class="btn btn-secondary">주문 지금 확인하기</button></form>
+        }
+    </section>
+
+    <section class="card love-admin-form" id="logs">
+        <h2>기록</h2>
+        <details><summary>개인정보 열람·정지·가격 변경 최근 50건</summary>
+            <ul class="member-meta">
+                @foreach (var l in _logs)
+                {
+                    <li>@l.CreatedAt.AddHours(9).ToString("MM-dd HH:mm") · @LogText(l.Kind) · @l.Target · @l.Note · @(l.Actor ?? "자동")</li>
+                }
+            </ul>
+        </details>
+    </section>
+</div>
+
+<style>
+    .ops-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(135px, 1fr)); gap: 10px; margin-bottom: 18px; }
+    .ops-card { display: grid; gap: 4px; padding: 14px 16px; border-radius: 14px; background: #fff; border: 1px solid #e5e2ea; color: inherit; text-decoration: none; }
+    .ops-card.is-main { grid-column: span 2; background: #1e2450; color: #fff; }
+    .ops-card.is-active { outline: 2px solid #6f3fbf; }
+    .ops-card span { font-size: 13px; } .ops-card b { font-size: 22px; } .ops-card small { font-size: 12px; opacity: .7; }
+    .ops-scroll { overflow-x: auto; } .ops-scroll .table { min-width: 620px; }
+    .ops-scroll td { padding: 8px 6px; border-top: 1px solid #eee; } .ops-scroll td:nth-child(-n+2) { white-space: nowrap; } .ops-do { min-width: 130px; } .ops-do form { margin: 4px 0; }
+    .ops-reveal summary { cursor: pointer; font-size: 13px; text-decoration: underline; padding: 4px 0; }
+    .ops-reveal form { display: flex; gap: 6px; align-items: center; }
+    .ops-red { color: #c62828; }
+    .ops-tag { display: inline-block; padding: 2px 9px; border-radius: 99px; font-size: 12px; background: #eee; white-space: nowrap; }
+    .ops-tag.is-paid, .ops-tag.is-done { background: #dff3e4; } .ops-tag.is-waiting, .ops-tag.is-making { background: #fff2cc; } .ops-tag.is-returned, .ops-tag.is-canceled, .ops-tag.is-failed { background: #fbdcdc; }
+    .ops-product { padding: 14px 0; border-top: 1px solid #eee; } .ops-product .is-wide { flex-basis: 100%; }
+    .ops-product .input { width: 100%; } .ops-new { background: #f4efff; } .ops-todo { border-left: 4px solid #c62828; }
+</style>
+
+@code {
+    [SupplyParameterFromQuery] public string? Refund { get; set; }
+    [SupplyParameterFromQuery] public string? Store { get; set; }
+    [SupplyParameterFromQuery] public string? State { get; set; }
+    [SupplyParameterFromQuery] public string? Note { get; set; }
+    [SupplyParameterFromQuery] public int? Made { get; set; }
+
+    private static readonly (string Key, string Label)[] States =
+        [("waiting", "대기"), ("paid", "결제완료"), ("canceled", "취소"), ("returned", "환불")];
+
+    private bool Bad => Refund == "fail" || Store is "dup" or "input" || Note is "reason" or "product-input" or "book-input";
+
+    private string? NoteText => (Refund, Store, Note) switch
+    {
+        ("ok", _, _) => "환불했어요. 그 상품은 더 이상 열리지 않아요.",
+        ("fail", _, _) => "환불하지 못했어요. 카드 결제 목록의 메모를 확인해 주세요.",
+        (_, "ok", _) => "주문을 등록했어요. '번호·링크 보기'에서 여는 링크를 복사할 수 있어요.",
+        (_, "dup", _) => "이미 등록한 주문이에요.",
+        (_, "input", _) => "주문번호, 휴대폰 번호, 상품을 확인해 주세요.",
+        (_, "cancel", _) => "주문을 닫았어요. 다시 열어 주려면 같은 주문번호를 다시 등록하면 돼요.",
+        (_, _, "reason") => "보는 사유를 두 글자 이상 적어 주세요.",
+        (_, _, "product") => "저장했어요. 사이트에 바로 반영됐어요.",
+        (_, _, "product-input") => "이름, 가격(100원~100만 원), 소개, 네이버 상품 주소를 확인해 주세요.",
+        (_, _, "book") => "전자책 파일을 바꿨어요.",
+        (_, _, "book-input") => "PDF 파일을 골라 주세요. (60MB까지)",
+        (_, _, "pass") => "이용권을 만들었어요. 표시된 줄의 '대화·링크 보기'에서 링크를 복사하세요.",
+        (_, _, "retry") => "다시 만들고 있어요. 1분 뒤 새로고침해 주세요.",
+        _ => null
+    };
+
+    private int _todayPaid, _todayBack, _todayCount, _todayStore, _coachFails;
+    private Dictionary<string, int> _states = new();
+    private Dictionary<string, int> _gen = new();
+    private Dictionary<int, int> _used = new();
+    private HashSet<int> _crisis = [];
+    private List<(string Text, string Link)> _todo = [];
+    private List<StoreOrder> _store = [];
+    private List<CoachOrder> _orders = [];
+    private List<CoachOrder> _reports = [];
+    private List<CoachPass> _passes = [];
+    private List<CoachPass> _soon = [];
+    private List<LoveLog> _logs = [];
+    private List<LoveStat> _stats = [];
+    private EBook? _book;
+    private string _bookSize = "";
+
+    private static string StatusText(string s) => s switch { "done" => "결제완료", "ready" => "대기", "failed" => "실패", "canceled" => "환불", _ => s };
+    private static string LogText(string s) => s switch { "view" => "열람", "fail" => "생성 실패", "stop" => "이용권·주문", "product" => "상품 수정", "crisis" => "위기 표현", _ => s };
+    private static string Gen(CoachOrder r) => r.ResultJson is not null ? "done" : r.GenState ?? (r.InputJson is null ? "wait" : "ready");
+    private static string GenText(CoachOrder r) => Gen(r) switch { "done" => "완료", "making" => "만드는 중", "failed" => "실패", "wait" => "내용 적기 전", _ => "만들기 전" };
+
+    protected override async Task OnParametersSetAsync()
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        // 오늘은 한국 시간 0시부터
+        var today = DateTime.UtcNow.AddHours(9).Date.AddHours(-9);
+        var week = DateTime.UtcNow.AddDays(-7);
+
+        var paid = await db.StoreOrders.Where(o => o.PaidAt >= today).Select(o => o.Amount ?? 0).ToListAsync();
+        var back = await db.StoreOrders.Where(o => o.CanceledAt >= today && o.PaidAt != null && (o.Status == "canceled" || o.Status == "returned")).SumAsync(o => o.Amount ?? 0);
+        var card = await db.CoachOrders.Where(o => o.Method != StoreOrderEndpoints.Method && o.ApprovedAt >= today).Select(o => o.Amount).ToListAsync();
+        var cardBack = await db.CoachOrders.Where(o => o.Method != StoreOrderEndpoints.Method && o.CanceledAt >= today).SumAsync(o => o.RefundedAmount ?? 0);
+        (_todayPaid, _todayBack, _todayCount, _todayStore) = (paid.Sum() + card.Sum(), back + cardBack, paid.Count + card.Count, paid.Count);
+        _states = await db.StoreOrders.GroupBy(o => o.Status).Select(g => new { g.Key, N = g.Count() }).ToDictionaryAsync(x => x.Key, x => x.N);
+
+        _store = await db.StoreOrders.AsNoTracking().Where(o => State == null || o.Status == State).OrderByDescending(o => o.Id).Take(100).ToListAsync();
+        _orders = await db.CoachOrders.AsNoTracking().Where(o => o.Method != StoreOrderEndpoints.Method && (o.Status != "ready" || o.CreatedAt > week))
+            .OrderByDescending(o => o.Id).Take(100).ToListAsync();
+
+        var crisis = await db.CoachQuestions.Where(q => q.IsSafety && q.CreatedAt > week).Select(q => q.CoachPassId).Distinct().ToListAsync();
+        _passes = await db.CoachPasses.AsNoTracking().OrderByDescending(p => p.Id).Take(100).ToListAsync();
+        // 위기 표현이 있던 대화는 오래됐어도 맨 위에
+        var old = crisis.Except(_passes.Select(p => p.Id)).ToList();
+        _passes = [.. (await db.CoachPasses.AsNoTracking().Where(p => old.Contains(p.Id)).ToListAsync()), .. _passes];
+        var end = DateTime.UtcNow.AddDays(7);
+        _soon = await db.CoachPasses.AsNoTracking().Where(p => p.SuspendedAt == null && p.ExpiresAt > DateTime.UtcNow && p.ExpiresAt < end).OrderBy(p => p.ExpiresAt).Take(200).ToListAsync();
+        var ids = _passes.Concat(_soon).Select(p => p.Id).Concat(_orders.Select(o => o.CoachPassId ?? 0)).Distinct().ToList();
+        _used = await db.CoachQuestions.Where(q => ids.Contains(q.CoachPassId) && !q.IsSafety).GroupBy(q => q.CoachPassId)
+            .Select(g => new { g.Key, N = g.Count() }).ToDictionaryAsync(x => x.Key, x => x.N);
+        _crisis = [.. await db.CoachQuestions.Where(q => q.IsSafety && ids.Contains(q.CoachPassId)).Select(q => q.CoachPassId).Distinct().ToListAsync()];
+        _soon = _soon.Where(p => p.MaxQuestions > _used.GetValueOrDefault(p.Id)).ToList();
+
+        var reports = db.CoachOrders.AsNoTracking().Where(o => o.Product == LoveProducts.Report.Key && o.Status == "done");
+        _gen = new()
+        {
+            ["done"] = await reports.CountAsync(o => o.ResultJson != null),
+            ["making"] = await reports.CountAsync(o => o.ResultJson == null && o.GenState == "making"),
+            ["failed"] = await reports.CountAsync(o => o.ResultJson == null && o.GenState == "failed"),
+            ["wait"] = await reports.CountAsync(o => o.InputJson == null)
+        };
+        _reports = await reports.OrderByDescending(o => o.ResultJson == null && o.GenState == "failed").ThenByDescending(o => o.Id).Take(50).ToListAsync();
+        _coachFails = await db.LoveLogs.CountAsync(l => l.Kind == "fail" && l.CreatedAt > week);
+        _logs = await db.LoveLogs.AsNoTracking().OrderByDescending(l => l.Id).Take(50).ToListAsync();
+        var since = DateTime.UtcNow.AddHours(9).AddDays(-13).ToString("yyyy-MM-dd");
+        _stats = await db.LoveStats.AsNoTracking().Where(s => string.Compare(s.Day, since) >= 0).ToListAsync();
+        _book = await LovePayEndpoints.PaidBookAsync(db, Books);
+        if (_book is not null && Books.GetPath(_book.FileName) is { } path)
+            _bookSize = $"{new FileInfo(path).Length / 1048576.0:0.0}MB";
+
+        var hold = await db.StoreOrders.CountAsync(o => o.HoldReason != null && o.CanceledAt == null);
+        if (hold > 0) _todo.Add(($"첫 이용을 또 사서 환불이 필요한 주문 {hold}건", "#store"));
+        var sms = await db.StoreOrders.CountAsync(o => o.Status == "paid" && o.CanceledAt == null && o.SmsSentAt == null && o.SmsNote != null);
+        if (sms > 0) _todo.Add(($"문자를 못 보낸 주문 {sms}건", "#store"));
+        if (_gen["failed"] > 0) _todo.Add(($"만들지 못한 리포트 {_gen["failed"]}건", "#reports"));
+        if (crisis.Count > 0) _todo.Add(($"최근 7일 위기 표현이 나온 대화 {crisis.Count}개", "#passes"));
+        var dm = await db.LoveLogs.CountAsync(l => l.Kind == "crisis" && l.CreatedAt > week);
+        if (dm > 0) _todo.Add(($"인스타 DM 위기 표현 {dm}건 (직접 확인)", "/admin/love/leads"));
+        if (LoveProducts.All.Count(p => StoreOrderEndpoints.BuyUrl(Configuration, p) is null) is > 0 and var none)
+            _todo.Add(($"스마트스토어 주소가 없는 상품 {none}개 (주문을 못 읽어요)", "#products"));
+        foreach (var p in LoveProducts.All.Where(p => p.StorePrice is { } sp && sp != p.Price))
+            _todo.Add(($"{p.OrderName}: 스마트스토어 가격이 달라요", "#products"));
+        if (Sync.LastError is not null) _todo.Add(("스마트스토어 주문을 읽지 못하고 있어요", "#links"));
+    }
+}

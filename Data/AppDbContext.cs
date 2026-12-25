@@ -28,6 +28,14 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<SiteAboutPerson> SiteAboutPeople => Set<SiteAboutPerson>();
     public DbSet<LoveSurveyResponse> LoveSurveyResponses => Set<LoveSurveyResponse>();
     public DbSet<EBook> EBooks => Set<EBook>();
+    public DbSet<CoachPass> CoachPasses => Set<CoachPass>();
+    public DbSet<CoachQuestion> CoachQuestions => Set<CoachQuestion>();
+    public DbSet<CoachOrder> CoachOrders => Set<CoachOrder>();
+    public DbSet<StoreOrder> StoreOrders => Set<StoreOrder>();
+    public DbSet<LoveStat> LoveStats => Set<LoveStat>();
+    public DbSet<LoveLog> LoveLogs => Set<LoveLog>();
+    public DbSet<IgLead> IgLeads => Set<IgLead>();
+    public DbSet<IgSeen> IgSeen => Set<IgSeen>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -39,6 +47,33 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
         });
 
         modelBuilder.Entity<EBook>(entity => entity.ToTable("EBooks"));
+        modelBuilder.Entity<CoachPass>(entity =>
+        {
+            entity.ToTable("CoachPasses");
+            entity.HasIndex(e => e.Token).IsUnique();
+        });
+        modelBuilder.Entity<CoachQuestion>(entity =>
+        {
+            entity.ToTable("CoachQuestions");
+            entity.HasIndex(e => e.CoachPassId);
+        });
+        modelBuilder.Entity<IgLead>(entity =>
+        {
+            entity.ToTable("IgLeads");
+            entity.HasIndex(e => e.IgUserId);
+        });
+        modelBuilder.Entity<LoveLog>(entity => entity.ToTable("LoveLogs"));
+        modelBuilder.Entity<IgSeen>(entity => entity.ToTable("IgSeen"));
+        modelBuilder.Entity<StoreOrder>(entity =>
+        {
+            entity.ToTable("StoreOrders");
+            entity.HasIndex(e => new { e.OrderNo, e.Product }).IsUnique();
+        });
+        modelBuilder.Entity<CoachOrder>(entity =>
+        {
+            entity.ToTable("CoachOrders");
+            entity.HasIndex(e => e.OrderId).IsUnique();
+        });
 
         modelBuilder.Entity<Event>(entity =>
         {

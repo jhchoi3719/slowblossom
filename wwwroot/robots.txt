@@ -1,0 +1,7 @@
+User-agent: *
+Allow: /
+Disallow: /admin
+Disallow: /login
+Disallow: /love/open
+Disallow: /love/o/
+Sitemap: https://slowblossom.onrender.com/sitemap.xml

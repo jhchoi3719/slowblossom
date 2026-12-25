@@ -6,6 +6,9 @@ namespace RotationDating.Web.Data;
 
 public static class DatabaseInitializer
 {
+    // 저장소 준비가 끝났는지. 끝나기 전에 온 손님과 뒤에서 도는 작업은 여기서 기다려요
+    public static readonly TaskCompletionSource Ready = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
     private static readonly Dictionary<string, string> ApplicationColumnMigrations = new(StringComparer.OrdinalIgnoreCase)
     {
         ["BirthDate"] = "ALTER TABLE ParticipantApplications ADD COLUMN BirthDate TEXT NULL",
@@ -39,6 +42,8 @@ public static class DatabaseInitializer
         await db.Database.OpenConnectionAsync();
         await db.Database.ExecuteSqlRawAsync("PRAGMA busy_timeout=30000;");
         await db.Database.EnsureCreatedAsync();
+        // 한 사람이 저장하는 동안에도 다른 손님이 읽을 수 있게
+        await db.Database.ExecuteSqlRawAsync("PRAGMA journal_mode=WAL;");
 
         const string createSql = """
             CREATE TABLE IF NOT EXISTS ParticipantApplications (
@@ -158,8 +163,153 @@ public static class DatabaseInitializer
                 IsVisible INTEGER NOT NULL DEFAULT 1,
                 CreatedAt TEXT NOT NULL
             );
+            CREATE TABLE IF NOT EXISTS CoachPasses (
+                Id INTEGER NOT NULL CONSTRAINT PK_CoachPasses PRIMARY KEY AUTOINCREMENT,
+                Token TEXT NOT NULL,
+                Label TEXT NULL,
+                MaxQuestions INTEGER NOT NULL DEFAULT 3,
+                CreatedAt TEXT NOT NULL
+            );
+            CREATE UNIQUE INDEX IF NOT EXISTS IX_CoachPasses_Token ON CoachPasses (Token);
+            CREATE TABLE IF NOT EXISTS CoachQuestions (
+                Id INTEGER NOT NULL CONSTRAINT PK_CoachQuestions PRIMARY KEY AUTOINCREMENT,
+                CoachPassId INTEGER NOT NULL,
+                MyName TEXT NOT NULL,
+                MyMbti TEXT NOT NULL,
+                PartnerName TEXT NOT NULL,
+                PartnerMbti TEXT NOT NULL,
+                Stage TEXT NOT NULL,
+                Question TEXT NOT NULL,
+                Answer TEXT NOT NULL,
+                Model TEXT NOT NULL,
+                IsSafety INTEGER NOT NULL DEFAULT 0,
+                CreatedAt TEXT NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS IX_CoachQuestions_CoachPassId ON CoachQuestions (CoachPassId);
+            CREATE TABLE IF NOT EXISTS CoachOrders (
+                Id INTEGER NOT NULL CONSTRAINT PK_CoachOrders PRIMARY KEY AUTOINCREMENT,
+                OrderId TEXT NOT NULL,
+                Amount INTEGER NOT NULL,
+                Status TEXT NOT NULL,
+                PaymentKey TEXT NULL,
+                Method TEXT NULL,
+                CoachPassId INTEGER NULL,
+                Note TEXT NULL,
+                CreatedAt TEXT NOT NULL,
+                ApprovedAt TEXT NULL,
+                CanceledAt TEXT NULL
+            );
+            CREATE UNIQUE INDEX IF NOT EXISTS IX_CoachOrders_OrderId ON CoachOrders (OrderId);
+            CREATE TABLE IF NOT EXISTS StoreOrders (
+                Id INTEGER NOT NULL CONSTRAINT PK_StoreOrders PRIMARY KEY AUTOINCREMENT,
+                OrderNo TEXT NOT NULL,
+                PhoneTail TEXT NOT NULL,
+                Product TEXT NOT NULL,
+                CoachOrderId INTEGER NULL,
+                FailCount INTEGER NOT NULL DEFAULT 0,
+                CreatedAt TEXT NOT NULL,
+                OpenedAt TEXT NULL,
+                CanceledAt TEXT NULL
+            );
+            CREATE UNIQUE INDEX IF NOT EXISTS IX_StoreOrders_OrderNo_Product ON StoreOrders (OrderNo, Product);
+            CREATE TABLE IF NOT EXISTS IgLeads (
+                Id INTEGER NOT NULL CONSTRAINT PK_IgLeads PRIMARY KEY AUTOINCREMENT,
+                IgUserId TEXT NOT NULL,
+                Username TEXT NULL,
+                Comment TEXT NULL,
+                MediaId TEXT NULL,
+                Step TEXT NOT NULL,
+                MyName TEXT NULL,
+                MyMbti TEXT NULL,
+                PartnerName TEXT NULL,
+                PartnerMbti TEXT NULL,
+                Stage TEXT NULL,
+                Question TEXT NULL,
+                Answer TEXT NULL,
+                Token TEXT NOT NULL,
+                Hints INTEGER NOT NULL DEFAULT 0,
+                BookOpenedAt TEXT NULL,
+                CreatedAt TEXT NOT NULL,
+                UpdatedAt TEXT NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS IX_IgLeads_IgUserId ON IgLeads (IgUserId);
+            CREATE TABLE IF NOT EXISTS LoveLogs (
+                Id INTEGER NOT NULL CONSTRAINT PK_LoveLogs PRIMARY KEY AUTOINCREMENT,
+                Kind TEXT NOT NULL,
+                Target TEXT NOT NULL,
+                Note TEXT NOT NULL,
+                Actor TEXT NULL,
+                CreatedAt TEXT NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS IX_LoveLogs_Kind_CreatedAt ON LoveLogs (Kind, CreatedAt);
+            CREATE TABLE IF NOT EXISTS IgSeen (
+                Id TEXT NOT NULL CONSTRAINT PK_IgSeen PRIMARY KEY,
+                CreatedAt TEXT NOT NULL
+            );
             """;
         await db.Database.ExecuteSqlRawAsync(sql);
+
+        (string Table, string Column, string Type)[] added =
+        [
+            ("EBooks", "IsPaid", "INTEGER NOT NULL DEFAULT 0"),
+            ("CoachPasses", "ExpiresAt", "TEXT NULL"),
+            ("CoachPasses", "ParentPassId", "INTEGER NULL"),
+            ("CoachOrders", "Product", "TEXT NOT NULL DEFAULT 'coach3'"),
+            ("CoachOrders", "FromPassId", "INTEGER NULL"),
+            ("CoachOrders", "AccessToken", "TEXT NULL"),
+            ("CoachOrders", "EBookId", "INTEGER NULL"),
+            ("CoachOrders", "InputJson", "TEXT NULL"),
+            ("CoachOrders", "ResultJson", "TEXT NULL"),
+            ("CoachOrders", "OpenedAt", "TEXT NULL"),
+            ("CoachOrders", "RefundedAmount", "INTEGER NULL"),
+            ("StoreOrders", "Phone", "TEXT NULL"),
+            ("StoreOrders", "OpenToken", "TEXT NULL"),
+            ("StoreOrders", "SmsSentAt", "TEXT NULL"),
+            ("StoreOrders", "SmsTries", "INTEGER NOT NULL DEFAULT 0"),
+            ("StoreOrders", "SmsNote", "TEXT NULL"),
+            ("StoreOrders", "Status", "TEXT NOT NULL DEFAULT 'paid'"),
+            ("StoreOrders", "Amount", "INTEGER NULL"),
+            ("StoreOrders", "PaidAt", "TEXT NULL"),
+            ("StoreOrders", "BuyerNo", "TEXT NULL"),
+            ("StoreOrders", "HoldReason", "TEXT NULL"),
+            ("StoreOrders", "CloseReason", "TEXT NULL"),
+            ("CoachPasses", "SuspendedAt", "TEXT NULL"),
+            ("CoachOrders", "GenState", "TEXT NULL"),
+            ("CoachOrders", "GenNote", "TEXT NULL"),
+            ("CoachOrders", "GenTries", "INTEGER NOT NULL DEFAULT 0"),
+            ("CoachOrders", "GenAt", "TEXT NULL"),
+            ("LoveSurveyResponses", "Source", "TEXT NULL"),
+            ("LoveSurveyResponses", "Name", "TEXT NULL"),
+            ("LoveSurveyResponses", "Phone", "TEXT NULL"),
+            ("LoveSurveyResponses", "MarketingAgreedAt", "TEXT NULL"),
+            // 전에 받은 설문은 콘텐츠 활용이 필수 동의였어요
+            ("LoveSurveyResponses", "ContentAgreed", "INTEGER NOT NULL DEFAULT 1")
+        ];
+        foreach (var group in added.GroupBy(a => a.Table))
+        {
+            var columns = await GetTableColumnsAsync(db, group.Key);
+            foreach (var (table, column, type) in group.Where(a => !columns.Contains(a.Column)))
+            {
+                var alter = "ALTER TABLE " + table + " ADD COLUMN " + column + " " + type;
+                await db.Database.ExecuteSqlRawAsync(alter);
+            }
+        }
+
+        // 손님이 많아져도 링크를 바로 찾게
+        await db.Database.ExecuteSqlRawAsync("""
+            CREATE TABLE IF NOT EXISTS LoveStats (
+                Id INTEGER NOT NULL CONSTRAINT PK_LoveStats PRIMARY KEY AUTOINCREMENT,
+                Day TEXT NOT NULL, Event TEXT NOT NULL, Source TEXT NOT NULL, Count INTEGER NOT NULL
+            );
+            CREATE UNIQUE INDEX IF NOT EXISTS IX_LoveStats_Key ON LoveStats (Day, Event, Source);
+            CREATE INDEX IF NOT EXISTS IX_StoreOrders_OpenToken ON StoreOrders (OpenToken);
+            CREATE INDEX IF NOT EXISTS IX_StoreOrders_Phone ON StoreOrders (Phone);
+            CREATE INDEX IF NOT EXISTS IX_StoreOrders_CoachOrderId ON StoreOrders (CoachOrderId);
+            CREATE INDEX IF NOT EXISTS IX_CoachOrders_AccessToken ON CoachOrders (AccessToken);
+            CREATE INDEX IF NOT EXISTS IX_CoachOrders_CoachPassId ON CoachOrders (CoachPassId);
+            CREATE INDEX IF NOT EXISTS IX_IgLeads_Token ON IgLeads (Token);
+            UPDATE CoachOrders SET GenState = 'failed', GenNote = '만드는 중에 서버가 다시 켜졌어요' WHERE GenState = 'making';
+            """);
     }
 
     private static async Task MigrateConsentSettingsAsync(AppDbContext db)
