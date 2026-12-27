@@ -15,7 +15,7 @@
 {
     <p class="love-note">디지털 상품이에요. 전자책을 열거나 리포트를 만들거나 코치에게 질문하면, 이미 제공된 부분은 단순 변심으로 환불되지 않아요. 결제 전에 맛보기와 예시를 먼저 확인해 주세요. <a href="/love/coach/terms">환불 규정</a></p>
     <a class="love-cta store-buy" href="@storeUrl" data-hit="buy_@Product.Key">@(Buy ?? $"스마트스토어에서 바로 결제 · {Product.PriceText}")</a>
-    <p class="love-note">네이버페이로 결제하면 @(Sync.IsAutomatic ? "1~2분 안에 주문한 휴대폰 번호로 여는 링크를 문자로 보내 드려요." : "주문을 직접 확인한 뒤 여는 링크를 문자로 보내 드려요. 밤에는 다음 날 아침에 보내 드릴 수 있어요.") 주문번호를 적을 필요 없이 링크만 누르면 열려요.</p>
+    <p class="love-note">네이버페이로 결제하면 @(Sync.IsAutomatic ? "1~2분 안에 주문한 휴대폰 번호로 여는 링크를 " + Sync.By + " 보내 드려요." : "주문을 직접 확인한 뒤 여는 링크를 " + Sync.By + " 보내 드려요. 밤에는 다음 날 아침에 보내 드릴 수 있어요.") 주문번호를 적을 필요 없이 링크만 누르면 열려요.</p>
 }
 @if (Toss.IsEnabled && Ready)
 {

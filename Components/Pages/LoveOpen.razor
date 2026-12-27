@@ -67,14 +67,14 @@
                 }
                 @if (Sent == "1")
                 {
-                    <p role="status"><strong>그 번호로 산 상품이 있으면 1~2분 안에 문자가 가요.</strong></p>
+                    <p role="status"><strong>그 번호로 산 상품이 있으면 1~2분 안에 @Sync.By 링크가 가요.</strong></p>
                 }
                 @if (Sync.SendsSms)
                 {
                     <label>주문한 휴대폰 번호
                         <input name="phone" class="lv-input" type="tel" inputmode="tel" maxlength="16" required autocomplete="tel" placeholder="010-0000-0000" />
                     </label>
-                    <button type="submit" class="love-cta">문자로 링크 받기</button>
+                    <button type="submit" class="love-cta">@Sync.By 링크 받기</button>
                 }
                 else
                 {
@@ -86,7 +86,7 @@
         <section class="match-card">
             <p class="match-label">안 열릴 때</p>
             <ul class="buy-list">
-                <li>문자는 스마트스토어에서 주문할 때 적은 휴대폰 번호로 가요. 스팸함도 한 번 봐 주세요.</li>
+                <li>링크는 스마트스토어에서 주문할 때 적은 휴대폰 번호로 가요. 카카오톡과 문자, 스팸함을 모두 봐 주세요.</li>
                 <li>환불한 상품은 다시 열리지 않아요.</li>
                 <li>그래도 안 되면 <a href="https://www.instagram.com/slowblossom.daegu/" target="_blank" rel="noopener noreferrer"><u>인스타그램 DM</u></a>으로 알려 주세요.</li>
             </ul>

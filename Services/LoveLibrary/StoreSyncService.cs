@@ -5,7 +5,7 @@ using RotationDating.Web.Models;
 
 namespace RotationDating.Web.Services.LoveLibrary;
 
-// 스마트스토어에서 결제된 주문을 1분마다 읽어 와서, 산 사람 휴대폰으로 여는 링크를 문자로 보내요
+// 스마트스토어에서 결제된 주문을 1분마다 읽어 와서, 산 사람 휴대폰으로 여는 링크를 알림톡(없으면 문자)으로 보내요
 public class StoreSyncService(
     NaverCommerceClient commerce,
     SmsSender sms,
@@ -26,6 +26,10 @@ public class StoreSyncService(
 
     public bool ReadsOrders => commerce.IsEnabled;
     public bool SendsSms => sms.IsEnabled;
+    public bool SendsKakao => sms.KakaoEnabled;
+    // 손님에게 보이는 말: "카카오톡으로" / "문자로"
+    public string By => SendsKakao ? "카카오톡으로" : "문자로";
+    public const string KakaoNote = "알림톡";
     // 결제하면 사람 손 없이 링크가 가는지
     public bool IsAutomatic => ReadsOrders && SendsSms;
     public DateTime? LastOkAt { get; private set; }
@@ -157,17 +161,35 @@ public class StoreSyncService(
             if (rows.Count == 0)
                 return;
         }
+        if (sms.KakaoEnabled)
+        {
+            // 알림톡은 버튼이 상품 하나를 여니까 상품마다 하나씩 보내요
+            var left = new List<StoreOrder>();
+            foreach (var row in rows)
+            {
+                var (failed, refused) = await sms.SendKakaoAsync(phone, LoveProducts.Find(row.Product)?.OrderName ?? "구매 상품", row.OpenToken!, ct);
+                if (refused)
+                    left.Add(row);
+                else
+                    await MarkAsync(db, [row], failed, ct, KakaoNote);
+                if (refused)
+                    logger.LogWarning("알림톡이 거절돼 문자로 보내요: {Reason}", failed);
+            }
+            rows = left;
+            if (rows.Count == 0)
+                return;
+        }
         var lines = rows.Select(o => $"{LoveProducts.Find(o.Product)?.OrderName}\n{OpenUrl(o)}");
         var error = await sms.SendAsync(phone, "[슬로우블러썸] 구매 고마워요!\n아래 링크를 누르면 바로 열려요.\n\n" + string.Join("\n\n", lines), ct);
-        await MarkAsync(db, rows, error, ct);
+        await MarkAsync(db, rows, error, ct, sms.KakaoEnabled ? "알림톡이 거절돼 문자로 보냄" : null);
     }
 
-    private async Task MarkAsync(AppDbContext db, List<StoreOrder> rows, string? error, CancellationToken ct)
+    private async Task MarkAsync(AppDbContext db, List<StoreOrder> rows, string? error, CancellationToken ct, string? sentNote = null)
     {
         foreach (var row in rows)
         {
             row.SmsTries++;
-            row.SmsNote = error;
+            row.SmsNote = error ?? sentNote;
             if (error is null)
             {
                 row.SmsSentAt = DateTime.UtcNow;

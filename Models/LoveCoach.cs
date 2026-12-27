@@ -82,7 +82,7 @@ public class StoreOrder
 
     public int SmsTries { get; set; }
 
-    // 문자를 못 보낸 이유
+    // 못 보낸 이유. 보냈으면 어떻게 보냈는지 (문자면 비어 있어요)
     public string? SmsNote { get; set; }
 
     // waiting(입금 전) / paid / canceled / returned(환불)

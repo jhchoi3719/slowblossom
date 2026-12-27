@@ -86,7 +86,7 @@
                             <td>@(o.Amount?.ToString("N0"))</td>
                             <td><span class="ops-tag is-@o.Status">@States.FirstOrDefault(s => s.Key == o.Status).Label</span>@if (o.HoldReason is not null) {<br /><b class="ops-red">환불 필요: @o.HoldReason</b>}</td>
                             <td>@(o.CanceledAt is not null ? $"닫음{(o.CloseReason is null ? "" : " · " + o.CloseReason)}" : o.Status == "waiting" ? "입금 기다리는 중" : o.OpenedAt is not null ? "열었어요" : "아직 안 열었어요")
-                                @if (o.CanceledAt is null && o.Status == "paid") {<br /><small>@(o.SmsSentAt is { } sent ? $"문자 {sent.AddHours(9):MM-dd HH:mm}" : o.SmsNote is { } note ? $"문자 실패: {note}" : "문자 안 보냄")</small>}</td>
+                                @if (o.CanceledAt is null && o.Status == "paid") {<br /><small>@(o.SmsSentAt is { } sent ? $"{(o.SmsNote == StoreSyncService.KakaoNote ? "알림톡" : "문자")} {sent.AddHours(9):MM-dd HH:mm}{(o.SmsNote is { } how && how != StoreSyncService.KakaoNote ? " · " + how : "")}" : o.SmsNote is { } note ? $"링크 못 보냄: {note}" : "링크 안 보냄")</small>}</td>
                             <td class="ops-do">
                                 <RevealForm Target="@($"order:{o.Id}")" Label="번호·링크 보기" />
                                 @if (o.HoldReason is not null && o.CanceledAt is null)
@@ -219,6 +219,12 @@
         <ul class="member-meta">
             <li>스마트스토어 주문 읽기: @(!Sync.ReadsOrders ? "연결 전 (Commerce 키 필요)" : Sync.LastError is { } e ? $"문제 있음 · {e}" : Sync.LastOkAt is { } t ? $"켜짐 · {t.AddHours(9):MM-dd HH:mm}에 확인" : "켜짐 · 첫 확인 중")</li>
             <li>링크 문자: @(Sync.SendsSms ? "켜짐" : "연결 전 (Solapi 키 필요)")</li>
+            <li>카카오 알림톡: @(Sync.SendsKakao ? "켜짐 (안 되면 문자로 보내요)" : "연결 전 (Solapi__KakaoPfId, Solapi__KakaoTemplateId 필요)")
+                <details><summary>솔라피에 등록할 문구 보기</summary>
+                    <pre style="white-space:pre-wrap">@SmsSender.KakaoTemplate</pre>
+                    <p>버튼: 웹링크 · 이름 <b>@SmsSender.KakaoButton</b> · 모바일과 PC 주소 <code style="overflow-wrap:anywhere">@(Sync.SiteUrl)/love/o/#{링크번호}</code></p>
+                    <p>#{상품명}과 #{링크번호}는 글자 그대로 넣어야 해요. 홈페이지 주소가 바뀌면 버튼 주소도 다시 검수받아야 해요.</p>
+                </details></li>
             <li>AI 키: 결제가 연결된 Gemini 키를 써야 해요. 무료 키는 손님 글이 Google 제품 개선에 쓰일 수 있어요.</li>
             <li>인스타 DM: @(Instagram.IsEnabled ? "켜짐" : "연결 전 (Instagram 키 필요)")</li>
         </ul>
@@ -362,7 +368,7 @@
         var hold = await db.StoreOrders.CountAsync(o => o.HoldReason != null && o.CanceledAt == null);
         if (hold > 0) _todo.Add(($"첫 이용을 또 사서 환불이 필요한 주문 {hold}건", "#store"));
         var sms = await db.StoreOrders.CountAsync(o => o.Status == "paid" && o.CanceledAt == null && o.SmsSentAt == null && o.SmsNote != null);
-        if (sms > 0) _todo.Add(($"문자를 못 보낸 주문 {sms}건", "#store"));
+        if (sms > 0) _todo.Add(($"링크를 못 보낸 주문 {sms}건", "#store"));
         if (_gen["failed"] > 0) _todo.Add(($"만들지 못한 리포트 {_gen["failed"]}건", "#reports"));
         if (crisis.Count > 0) _todo.Add(($"최근 7일 위기 표현이 나온 대화 {crisis.Count}개", "#passes"));
         var dm = await db.LoveLogs.CountAsync(l => l.Kind == "crisis" && l.CreatedAt > week);
