@@ -11,7 +11,7 @@
         : "결제를 마치지 못했어요. 돈이 빠져나갔거나 계속 안 되면 인스타그램 DM으로 알려 주세요.")</p>
 }
 
-@if (ShowStore && Ready && StoreOrderEndpoints.BuyUrl(Configuration, Product) is { } storeUrl)
+@if (ShowStore && Ready && StoreOrderEndpoints.SellUrl(Configuration, Product) is { } storeUrl)
 {
     <p class="love-note">디지털 상품이에요. 전자책을 열거나 리포트를 만들거나 코치에게 질문하면, 이미 제공된 부분은 단순 변심으로 환불되지 않아요. 결제 전에 맛보기와 예시를 먼저 확인해 주세요. <a href="/love/coach/terms">환불 규정</a></p>
     <a class="love-cta store-buy" href="@storeUrl" data-hit="buy_@Product.Key">@(Buy ?? $"스마트스토어에서 바로 결제 · {Product.PriceText}")</a>
@@ -49,7 +49,7 @@
         }
     </form>
 }
-else if (!Ready || !ShowStore || StoreOrderEndpoints.BuyUrl(Configuration, Product) is null)
+else if (!Ready || !ShowStore || StoreOrderEndpoints.SellUrl(Configuration, Product) is null)
 {
     <p class="love-note">판매 준비 중이에요. 곧 열게요!</p>
 }

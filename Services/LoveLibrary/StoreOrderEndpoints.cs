@@ -37,6 +37,16 @@ public static class StoreOrderEndpoints
         Uri.TryCreate(product.StoreUrl is { Length: > 0 } saved ? saved : configuration[$"Store:{product.Key}"], UriKind.Absolute, out var uri) && uri.Scheme == Uri.UriSchemeHttps
             ? uri.ToString() : null;
 
+    // 손님 화면의 구매 버튼 주소. 돈만 받고 상품을 못 주는 일이 없게, 줄 수 있을 때만 보여요
+    public static string? SellUrl(IConfiguration configuration, LoveProduct product)
+    {
+        bool Has(string key) => !string.IsNullOrWhiteSpace(configuration[key]);
+        // 주문을 등록할 길: 관리자가 직접 하거나 네이버에서 자동으로 읽거나
+        var canOpen = AdminPassword.IsReady(configuration) || (Has("Commerce:ClientId") && Has("Commerce:ClientSecret"));
+        var canMake = product == LoveProducts.EBook || Has("Gemini:ApiKey") || Has("GEMINI_API_KEY");
+        return canOpen && canMake ? BuyUrl(configuration, product) : null;
+    }
+
     private static string Digits(string? value) => new((value ?? "").Where(char.IsAsciiDigit).ToArray());
 
     // 2027년부터 주문번호 모양이 바뀐다고 해서 영문도 받아요

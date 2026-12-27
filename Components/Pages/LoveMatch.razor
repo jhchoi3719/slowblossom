@@ -69,7 +69,7 @@
         </div>
 
         <section id="match-result" class="match-result"
-                 data-report="@LoveProducts.Report.PriceText" data-report-url="@(StoreOrderEndpoints.BuyUrl(Configuration, LoveProducts.Report) ?? "/love/report")" data-ebook="@LoveProducts.EBook.PriceText" data-coach="@LoveProducts.CoachFirst.PriceText" aria-live="polite" hidden></section>
+                 data-report="@LoveProducts.Report.PriceText" data-report-url="@(StoreOrderEndpoints.SellUrl(Configuration, LoveProducts.Report) ?? "/love/report")" data-ebook="@LoveProducts.EBook.PriceText" data-coach="@LoveProducts.CoachFirst.PriceText" aria-live="polite" hidden></section>
     </main>
 </div>
 
