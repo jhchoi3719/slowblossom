@@ -16,6 +16,8 @@ public static class StoreOrderEndpoints
         app.MapGet("/love/o/{token}", LinkAsync);
         app.MapPost("/love/open/check", OpenAsync)
             .RequireRateLimiting(ApplicationFormEndpoints.SubmitRateLimitPolicy).DisableAntiforgery();
+        app.MapPost("/love/open/order", OrderAsync)
+            .RequireRateLimiting(ApplicationFormEndpoints.SubmitRateLimitPolicy).DisableAntiforgery();
         app.MapPost("/love/report/{token}/input", ReportInputAsync)
             .RequireRateLimiting(ApplicationFormEndpoints.SubmitRateLimitPolicy).DisableAntiforgery();
         app.MapPost("/admin/love/store/add", AddAsync)
@@ -85,6 +87,39 @@ public static class StoreOrderEndpoints
         {
             OpenLock.Release();
         }
+    }
+
+    // 문자 없이 열기: 주문번호와 주문한 휴대폰 번호가 둘 다 맞으면 열어요. 어느 쪽이 틀렸는지는 알려 주지 않아요
+    private static async Task<IResult> OrderAsync(HttpContext context, IDbContextFactory<AppDbContext> dbFactory, StoreSyncService sync, ILogger<StoreSyncService> logger)
+    {
+        var form = await context.Request.ReadFormAsync();
+        var (orderNo, phone) = (OrderNo(form["orderNo"]), Digits(form["phone"]));
+        if (orderNo.Length is < 8 or > 40 || phone.Length is < 10 or > 12)
+            return Results.Redirect("/love/open?error=input");
+        await using var db = await dbFactory.CreateDbContextAsync();
+        Task<List<StoreOrder>> Find() => db.StoreOrders.AsNoTracking()
+            .Where(o => o.OrderNo == orderNo && o.Phone == phone && o.CanceledAt == null && o.OpenToken != null).OrderBy(o => o.Id).ToListAsync();
+        var rows = await Find();
+        // 방금 결제했으면 아직 못 읽었을 수 있어서 바로 한 번 읽어 봐요 (서버가 자고 있었어도 여기서 따라잡아요)
+        if (sync.ReadsOrders && !rows.Any(o => o.Status == "paid"))
+        {
+            try
+            {
+                await sync.RunAsync(CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(15));
+            }
+            catch (TimeoutException)
+            {
+                logger.LogWarning("주문 읽기가 오래 걸려서 손님에게 다시 해 달라고 했어요");
+            }
+            rows = await Find();
+        }
+        var paid = rows.Where(o => o.Status == "paid").ToList();
+        return Results.Redirect(paid.Count switch
+        {
+            0 => rows.Count > 0 ? "/love/open?error=wait" : "/love/open?error=order",
+            1 => $"/love/o/{paid[0].OpenToken}",
+            _ => "/love/open?pick=" + string.Join('.', paid.Select(o => o.OpenToken))
+        });
     }
 
     private static async Task<IResult> ResendAsync(HttpContext context, StoreSyncService sync)

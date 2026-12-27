@@ -9,7 +9,7 @@
 @inject StoreSyncService Sync
 
 <PageTitle>내 구매 · 슬로우블러썸</PageTitle>
-<LoveHead Private="@(T is not null)" />
+<LoveHead Private="@(T is not null || Pick is not null)" />
 
 <div class="love">
     <LoveHeader Active="/love/open" />
@@ -17,8 +17,8 @@
     <main class="match">
         <section class="open-head">
             <span class="lv-eyebrow">@(_row is null ? "내 구매" : "구매 고마워요")</span>
-            <h1 class="lv-h2">@(_row is null ? "산 것을 다시 열어요" : "거의 다 됐어요")</h1>
-            <p class="lv-lead">@(_row is null ? "스마트스토어에서 결제하면 주문한 번호로 여는 링크를 보내 드려요. 링크를 누르면 바로 열려요." : "아래 내용만 확인하면 바로 열려요. 다음부터는 이 단계 없이 열려요.")</p>
+            <h1 class="lv-h2">@(_row is null ? "산 것을 열어요" : "거의 다 됐어요")</h1>
+            <p class="lv-lead">@(_row is null ? "스마트스토어에서 샀다면 주문번호와 휴대폰 번호만 넣으면 돼요." : "아래 내용만 확인하면 바로 열려요. 다음부터는 이 단계 없이 열려요.")</p>
         </section>
 
         @if (_row is { HoldReason: not null })
@@ -46,6 +46,35 @@
             </form>
         }
 
+        @if (_pick.Count > 0)
+        {
+            <section class="match-card coach-mine">
+                <p class="match-label">주문을 찾았어요. 하나씩 눌러 열어 주세요</p>
+                @foreach (var o in _pick)
+                {
+                    <a class="coach-mine-link" href="/love/o/@o.OpenToken"><span>@(LoveProducts.Find(o.Product)?.OrderName ?? o.Product)</span><b>열기</b></a>
+                }
+            </section>
+        }
+        else if (_row is null)
+        {
+            <form method="post" action="/love/open/order" class="match-card open-form" id="order">
+                <p class="match-label">주문번호로 열기</p>
+                @if (OrderError is not null)
+                {
+                    <p class="love-error" role="alert">@OrderError</p>
+                }
+                <label>주문번호
+                    <input name="orderNo" class="lv-input" maxlength="40" required autocomplete="off" autocapitalize="off" spellcheck="false" />
+                </label>
+                <label>주문할 때 적은 휴대폰 번호
+                    <input name="phone" class="lv-input" type="tel" inputmode="tel" maxlength="16" required autocomplete="tel" placeholder="010-0000-0000" />
+                </label>
+                <button type="submit" class="love-cta">바로 열기</button>
+                <p class="love-note">주문번호는 네이버페이 결제내역의 주문 상세에 있어요. ‘상품주문번호’가 아니라 <b>‘주문번호’</b>를 넣어 주세요.</p>
+            </form>
+        }
+
         @if (_mine.Count > 0)
         {
             <section class="match-card coach-mine">
@@ -57,11 +86,11 @@
             </section>
         }
 
-        @if (_row is null)
+        @if (_row is null && _pick.Count == 0)
         {
             <form method="post" action="/love/open/resend" class="match-card open-form">
                 <p class="match-label">링크 다시 받기</p>
-                @if (ErrorText is not null)
+                @if (Error == "phone")
                 {
                     <p class="love-error" role="alert">@ErrorText</p>
                 }
@@ -86,7 +115,11 @@
         <section class="match-card">
             <p class="match-label">안 열릴 때</p>
             <ul class="buy-list">
-                <li>링크는 스마트스토어에서 주문할 때 적은 휴대폰 번호로 가요. 카카오톡과 문자, 스팸함을 모두 봐 주세요.</li>
+                <li>휴대폰 번호는 스마트스토어에서 주문할 때 적은 번호여야 해요.</li>
+                @if (Sync.SendsSms)
+                {
+                    <li>여는 링크도 그 번호로 가요. 카카오톡과 문자, 스팸함을 모두 봐 주세요.</li>
+                }
                 <li>환불한 상품은 다시 열리지 않아요.</li>
                 <li>그래도 안 되면 <a href="https://www.instagram.com/slowblossom.daegu/" target="_blank" rel="noopener noreferrer"><u>인스타그램 DM</u></a>으로 알려 주세요.</li>
             </ul>
@@ -100,8 +133,23 @@
     [SupplyParameterFromQuery] public string? T { get; set; }
     [SupplyParameterFromQuery] public string? Sent { get; set; }
 
+    [SupplyParameterFromQuery] public string? Pick { get; set; }
+
     private StoreOrder? _row;
+    private List<StoreOrder> _pick = [];
     private readonly List<(string Url, string Name, string State)> _mine = [];
+
+    private string? OrderError => Error switch
+    {
+        "input" => "주문번호와 휴대폰 번호를 확인해 주세요.",
+        "wait" => "아직 입금 전이에요. 입금하고 1~2분 뒤에 다시 눌러 주세요.",
+        "order" => Sync.ReadsOrders
+            ? "주문을 찾지 못했어요. 두 번호를 확인해 주세요. 방금 결제했다면 1~2분 뒤에 다시 눌러 주세요."
+            : "아직 확인하지 못한 주문이에요. 두 번호가 맞다면 저희가 주문을 확인한 뒤에 열려요. 밤에는 다음 날 아침에 열릴 수 있어요.",
+        "rate" => "너무 자주 눌렀어요. 10분 뒤에 다시 해 주세요.",
+        "none" or "file" => ErrorText,
+        _ => null
+    };
 
     private string? ErrorText => Error switch
     {
@@ -120,6 +168,12 @@
         await using var db = await DbFactory.CreateDbContextAsync();
         if (T is { Length: 32 })
             _row = await db.StoreOrders.AsNoTracking().FirstOrDefaultAsync(o => o.OpenToken == T && o.Status == "paid" && o.CanceledAt == null);
+        if (Pick is { Length: > 32 and < 400 })
+        {
+            var tokens = Pick.Split('.');
+            _pick = await db.StoreOrders.AsNoTracking().Where(o => tokens.Contains(o.OpenToken) && o.Status == "paid" && o.CanceledAt == null)
+                .OrderBy(o => o.Id).ToListAsync();
+        }
         var buys = LovePayEndpoints.ReadTokens(http, LovePayEndpoints.BuyCookie);
         var orders = await db.CoachOrders.AsNoTracking()
             .Where(o => o.Status == "done" && o.AccessToken != null && buys.Contains(o.AccessToken)).OrderByDescending(o => o.Id).ToListAsync();

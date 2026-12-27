@@ -66,7 +66,7 @@ public static class ApplicationFormEndpoints
                 }
                 if (path == "/love/hit")
                     return ValueTask.CompletedTask;
-                if (path is "/love/open/check" or "/love/open/resend")
+                if (path is "/love/open/check" or "/love/open/resend" or "/love/open/order")
                 {
                     context.HttpContext.Response.Redirect("/love/open?error=rate");
                     return ValueTask.CompletedTask;
