@@ -14,6 +14,7 @@ public partial class LoveHousekeeping(IDbContextFactory<AppDbContext> dbFactory,
     public const int SurveyMonths = 12;
     public const int TalkMonths = 6;
     public const int ReportMonths = 12;
+    public const int ClaimDays = 30;
     private const int KeepBackups = 7;
 
     // 화면이 보낼 수 있는 이름만 받아요
@@ -105,6 +106,8 @@ public partial class LoveHousekeeping(IDbContextFactory<AppDbContext> dbFactory,
         await db.LoveSurveyResponses.Where(r => r.CreatedAt < survey && !r.ContentAgreed).ExecuteDeleteAsync();
         await db.LoveSurveyResponses.Where(r => r.CreatedAt < survey && (r.Phone != null || r.Name != null || r.Token != ""))
             .ExecuteUpdateAsync(s => s.SetProperty(r => r.Phone, (string?)null).SetProperty(r => r.Name, (string?)null).SetProperty(r => r.Token, ""));
+        var claim = now.AddDays(-ClaimDays);
+        await db.StoreClaims.Where(c => c.CreatedAt < claim).ExecuteDeleteAsync();
         await db.IgLeads.Where(l => l.UpdatedAt < survey).ExecuteDeleteAsync();
         var talk = now.AddMonths(-TalkMonths);
         // 이어서 쓰는 10회권이 있으면 앞 대화도 함께 남겨 둬요

@@ -9,6 +9,8 @@
 @inject IHttpContextAccessor HttpContextAccessor
 @inject EBookStore Store
 @inject TossPaymentsClient Toss
+@inject StoreSyncService Sync
+@inject IConfiguration Configuration
 @inject AssetVersion Assets
 
 <PageTitle>MBTI 연애 가이드 전체본 · 슬로우블러썸</PageTitle>
@@ -84,6 +86,11 @@
                 {
                     <a class="love-cta" href="/love/pay/ebook" data-hit="buy_ebook">카드로 결제하고 바로 받기</a>
                     <p class="love-note">신용·체크카드, 네이버페이, 카카오페이, 토스페이로 결제할 수 있어요.</p>
+                    @if (StoreOrderEndpoints.SellUrl(Configuration, LoveProducts.EBook) is { } storeUrl)
+                    {
+                        <a class="store-open" href="@storeUrl" data-hit="buy_ebook">네이버 스마트스토어에서 사기 →</a>
+                        <p class="love-note">스마트스토어에서 사면 ‘내 구매’에 주문번호를 넣어 열어요. @(Sync.ReadsOrders ? "" : "주문을 확인하는 데 시간이 걸릴 수 있어요.")</p>
+                    }
                     <a class="store-open" href="/love/open">이미 샀어요 · 다시 열기</a>
                 }
                 else

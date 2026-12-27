@@ -32,6 +32,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<CoachQuestion> CoachQuestions => Set<CoachQuestion>();
     public DbSet<CoachOrder> CoachOrders => Set<CoachOrder>();
     public DbSet<StoreOrder> StoreOrders => Set<StoreOrder>();
+    public DbSet<StoreClaim> StoreClaims => Set<StoreClaim>();
     public DbSet<LoveStat> LoveStats => Set<LoveStat>();
     public DbSet<LoveLog> LoveLogs => Set<LoveLog>();
     public DbSet<IgLead> IgLeads => Set<IgLead>();
@@ -62,6 +63,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             entity.ToTable("IgLeads");
             entity.HasIndex(e => e.IgUserId);
         });
+        modelBuilder.Entity<StoreClaim>(entity => entity.ToTable("StoreClaims"));
         modelBuilder.Entity<LoveLog>(entity => entity.ToTable("LoveLogs"));
         modelBuilder.Entity<IgSeen>(entity => entity.ToTable("IgSeen"));
         modelBuilder.Entity<StoreOrder>(entity =>

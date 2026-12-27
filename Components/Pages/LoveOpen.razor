@@ -7,9 +7,10 @@
 @inject IDbContextFactory<AppDbContext> DbFactory
 @inject IHttpContextAccessor HttpContextAccessor
 @inject StoreSyncService Sync
+@inject IConfiguration Configuration
 
 <PageTitle>내 구매 · 슬로우블러썸</PageTitle>
-<LoveHead Private="@(T is not null || Pick is not null)" />
+<LoveHead Private="@(T is not null || Pick is not null || W is not null)" />
 
 <div class="love">
     <LoveHeader Active="/love/open" />
@@ -56,6 +57,17 @@
                 }
             </section>
         }
+        else if (_claim is { Status: "asked" })
+        {
+            <section class="match-card" role="status">
+                <p class="match-label">주문을 확인하고 있어요</p>
+                <p><strong>@(LoveProducts.Find(_claim.Product)?.OrderName)</strong></p>
+                <p>저희가 주문을 확인하면 이 화면에 여는 버튼이 나와요. 화면은 20초마다 새로 확인해요.</p>
+                <p class="love-note">창을 닫아도 괜찮아요. 나중에 ‘내 구매’에서 같은 주문번호와 휴대폰 번호를 넣으면 돼요. 밤에는 다음 날 아침에 확인할 수 있어요.</p>
+                <a class="store-open" href="/love/open?w=@_claim.Token">지금 다시 확인하기</a>
+            </section>
+            <script>setTimeout(function () { location.reload(); }, 20000);</script>
+        }
         else if (_row is null)
         {
             <form method="post" action="/love/open/order" class="match-card open-form" id="order">
@@ -70,7 +82,16 @@
                 <label>주문할 때 적은 휴대폰 번호
                     <input name="phone" class="lv-input" type="tel" inputmode="tel" maxlength="16" required autocomplete="tel" placeholder="010-0000-0000" />
                 </label>
-                <button type="submit" class="love-cta">바로 열기</button>
+                @if (!Sync.ReadsOrders)
+                {
+                    <label>산 상품
+                        <select name="product" class="lv-select" required>
+                            <option value="">골라 주세요</option>
+                            @foreach (var p in LoveProducts.All.Where(p => StoreOrderEndpoints.BuyUrl(Configuration, p) is not null)) {<option value="@p.Key">@p.OrderName · @p.PriceText</option>}
+                        </select>
+                    </label>
+                }
+                <button type="submit" class="love-cta">@(Sync.ReadsOrders ? "바로 열기" : "확인하고 열기")</button>
                 <p class="love-note">주문번호는 네이버페이 결제내역의 주문 상세에 있어요. ‘상품주문번호’가 아니라 <b>‘주문번호’</b>를 넣어 주세요.</p>
             </form>
         }
@@ -86,7 +107,7 @@
             </section>
         }
 
-        @if (_row is null && _pick.Count == 0)
+        @if (_row is null && _pick.Count == 0 && _claim is not { Status: "asked" })
         {
             <form method="post" action="/love/open/resend" class="match-card open-form">
                 <p class="match-label">링크 다시 받기</p>
@@ -135,12 +156,19 @@
 
     [SupplyParameterFromQuery] public string? Pick { get; set; }
 
+    [SupplyParameterFromQuery] public string? W { get; set; }
+
     private StoreOrder? _row;
+    private StoreClaim? _claim;
     private List<StoreOrder> _pick = [];
     private readonly List<(string Url, string Name, string State)> _mine = [];
 
-    private string? OrderError => Error switch
+    private string? OrderError => _claim is { Status: "rejected" }
+        ? "스마트스토어에서 이 주문을 찾지 못했어요. 주문번호와 주문할 때 적은 휴대폰 번호를 확인하고 다시 넣어 주세요."
+        : _claim is not null ? "환불했거나 닫힌 주문이에요. 궁금한 점은 인스타그램 DM으로 알려 주세요." : Error switch
     {
+        "product" => "어떤 상품을 샀는지 골라 주세요.",
+        "busy" => "확인 요청이 많이 들어와 있어요. 인스타그램 DM으로 알려 주시면 바로 봐 드릴게요.",
         "input" => "주문번호와 휴대폰 번호를 확인해 주세요.",
         "wait" => "아직 입금 전이에요. 입금하고 1~2분 뒤에 다시 눌러 주세요.",
         "order" => Sync.ReadsOrders
@@ -174,6 +202,11 @@
             _pick = await db.StoreOrders.AsNoTracking().Where(o => tokens.Contains(o.OpenToken) && o.Status == "paid" && o.CanceledAt == null)
                 .OrderBy(o => o.Id).ToListAsync();
         }
+        if (W is { Length: 32 })
+            _claim = await db.StoreClaims.AsNoTracking().FirstOrDefaultAsync(c => c.Token == W);
+        if (_claim is { Status: "approved" })
+            _pick = await db.StoreOrders.AsNoTracking().Where(o => o.OrderNo == _claim.OrderNo && o.Phone == _claim.Phone && o.Status == "paid" && o.CanceledAt == null)
+                .OrderBy(o => o.Id).ToListAsync();
         var buys = LovePayEndpoints.ReadTokens(http, LovePayEndpoints.BuyCookie);
         var orders = await db.CoachOrders.AsNoTracking()
             .Where(o => o.Status == "done" && o.AccessToken != null && buys.Contains(o.AccessToken)).OrderByDescending(o => o.Id).ToListAsync();

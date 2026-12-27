@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using RotationDating.Web.Data;
 using RotationDating.Web.Models;
 using RotationDating.Web.Services.ApplicationForm;
+using RotationDating.Web.Services.MailNotification;
 
 namespace RotationDating.Web.Services.LoveLibrary;
 
@@ -21,6 +22,10 @@ public static class StoreOrderEndpoints
         app.MapPost("/love/report/{token}/input", ReportInputAsync)
             .RequireRateLimiting(ApplicationFormEndpoints.SubmitRateLimitPolicy).DisableAntiforgery();
         app.MapPost("/admin/love/store/add", AddAsync)
+            .RequireAuthorization(p => p.RequireRole(AuthRoles.Admin)).DisableAntiforgery();
+        app.MapPost("/admin/love/claim/{id:int}/approve", ApproveAsync)
+            .RequireAuthorization(p => p.RequireRole(AuthRoles.Admin)).DisableAntiforgery();
+        app.MapPost("/admin/love/claim/{id:int}/reject", RejectAsync)
             .RequireAuthorization(p => p.RequireRole(AuthRoles.Admin)).DisableAntiforgery();
         app.MapPost("/admin/love/store/{id:int}/cancel", CancelAsync)
             .RequireAuthorization(p => p.RequireRole(AuthRoles.Admin)).DisableAntiforgery();
@@ -100,7 +105,8 @@ public static class StoreOrderEndpoints
     }
 
     // 문자 없이 열기: 주문번호와 주문한 휴대폰 번호가 둘 다 맞으면 열어요. 어느 쪽이 틀렸는지는 알려 주지 않아요
-    private static async Task<IResult> OrderAsync(HttpContext context, IDbContextFactory<AppDbContext> dbFactory, StoreSyncService sync, ILogger<StoreSyncService> logger)
+    private static async Task<IResult> OrderAsync(HttpContext context, IDbContextFactory<AppDbContext> dbFactory, StoreSyncService sync,
+        TelegramNotifier telegram, ILogger<StoreSyncService> logger)
     {
         var form = await context.Request.ReadFormAsync();
         var (orderNo, phone) = (OrderNo(form["orderNo"]), Digits(form["phone"]));
@@ -124,12 +130,102 @@ public static class StoreOrderEndpoints
             rows = await Find();
         }
         var paid = rows.Where(o => o.Status == "paid").ToList();
+        // 네이버에서 자동으로 못 읽을 때: 운영자에게 확인을 부탁하고 기다리는 화면으로
+        if (rows.Count == 0 && !sync.ReadsOrders)
+            return Results.Redirect(await ClaimAsync(db, orderNo, phone, form["product"], sync, telegram, logger));
         return Results.Redirect(paid.Count switch
         {
             0 => rows.Count > 0 ? "/love/open?error=wait" : "/love/open?error=order",
             1 => $"/love/o/{paid[0].OpenToken}",
             _ => "/love/open?pick=" + string.Join('.', paid.Select(o => o.OpenToken))
         });
+    }
+
+    private static async Task<string> ClaimAsync(AppDbContext db, string orderNo, string phone, string? productKey,
+        StoreSyncService sync, TelegramNotifier telegram, ILogger logger)
+    {
+        await ClaimLock.WaitAsync();
+        StoreClaim claim;
+        int recent;
+        LoveProduct product;
+        try
+        {
+            if (await db.StoreClaims.AsNoTracking().FirstOrDefaultAsync(c => c.OrderNo == orderNo && c.Phone == phone && c.Status == "asked") is { } same)
+                return "/love/open?w=" + same.Token;
+            if (LoveProducts.Find(productKey) is not { } found)
+                return "/love/open?error=product";
+            product = found;
+            var (day, hour) = (DateTime.UtcNow.AddDays(-1), DateTime.UtcNow.AddHours(-1));
+            // 장난으로 목록이 넘치지 않게
+            if (await db.StoreClaims.CountAsync(c => c.CreatedAt > day && (c.Phone == phone || c.OrderNo == orderNo)) >= 5
+                || await db.StoreClaims.CountAsync(c => c.Status == "asked") >= 200)
+                return "/love/open?error=busy";
+            recent = await db.StoreClaims.CountAsync(c => c.CreatedAt > hour);
+            claim = new StoreClaim { OrderNo = orderNo, Phone = phone, Product = product.Key, Token = LovePayEndpoints.NewToken() };
+            db.StoreClaims.Add(claim);
+            await db.SaveChangesAsync();
+        }
+        finally
+        {
+            ClaimLock.Release();
+        }
+        // 알림에는 손님 번호를 넣지 않아요. 알림이 안 가도 요청은 남아 있어요
+        if (recent < 20)
+        {
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+            try
+            {
+                if (await telegram.IsConfiguredAsync(timeout.Token))
+                    await telegram.SendMessageAsync($"🛒 확인할 스마트스토어 주문이 있어요\n{product.OrderName} · {product.PriceText}\n스토어에서 주문을 확인하고 승인해 주세요.\n{sync.SiteUrl}/admin/love/coach#claims", timeout.Token);
+            }
+            catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException)
+            {
+                logger.LogWarning("주문 확인 알림을 보내지 못했어요: {Message}", ex.Message);
+            }
+        }
+        return "/love/open?w=" + claim.Token;
+    }
+
+    private static readonly SemaphoreSlim ClaimLock = new(1, 1);
+
+    // 스마트스토어에서 같은 주문을 확인한 뒤 누르는 승인. 고른 상품을 모두 등록해요
+    private static async Task<IResult> ApproveAsync(int id, HttpContext context, IDbContextFactory<AppDbContext> dbFactory, StoreSyncService sync)
+    {
+        var form = await context.Request.ReadFormAsync();
+        var products = form["product"].Select(LoveProducts.Find).OfType<LoveProduct>().Distinct().ToList();
+        if (products.Count == 0)
+            return Results.Redirect("/admin/love/coach?store=claim-input#claims");
+        await ClaimLock.WaitAsync();
+        try
+        {
+            await using var db = await dbFactory.CreateDbContextAsync();
+            if (await db.StoreClaims.FirstOrDefaultAsync(c => c.Id == id && c.Status == "asked") is not { } claim)
+                return Results.Redirect("/admin/love/coach?store=claim-gone#claims");
+            // 같은 주문을 다른 번호로 이미 등록했다면 열어 주지 않아요
+            if (await db.StoreOrders.AnyAsync(o => o.OrderNo == claim.OrderNo && o.Phone != claim.Phone && o.CanceledAt == null))
+                return Results.Redirect("/admin/love/coach?store=claim-phone#claims");
+            foreach (var product in products)
+                await RegisterAsync(db, claim.OrderNo, claim.Phone, product, reopen: true);
+            (claim.Status, claim.DecidedAt) = ("approved", DateTime.UtcNow);
+            await db.SaveChangesAsync();
+            await LoveAdminEndpoints.LogAsync(db, context, "claim", Mask.Order(claim.OrderNo), "승인 · " + string.Join(", ", products.Select(p => p.OrderName)));
+        }
+        finally
+        {
+            ClaimLock.Release();
+        }
+        await sync.RunAsync(CancellationToken.None);
+        return Results.Redirect("/admin/love/coach?store=approved#claims");
+    }
+
+    private static async Task<IResult> RejectAsync(int id, HttpContext context, IDbContextFactory<AppDbContext> dbFactory)
+    {
+        await using var db = await dbFactory.CreateDbContextAsync();
+        if (await db.StoreClaims.Where(c => c.Id == id && c.Status == "asked")
+                .ExecuteUpdateAsync(s => s.SetProperty(c => c.Status, "rejected").SetProperty(c => c.DecidedAt, DateTime.UtcNow)) == 0)
+            return Results.Redirect("/admin/love/coach?store=claim-gone#claims");
+        await LoveAdminEndpoints.LogAsync(db, context, "claim", $"claim:{id}", "거절");
+        return Results.Redirect("/admin/love/coach?store=rejected#claims");
     }
 
     private static async Task<IResult> ResendAsync(HttpContext context, StoreSyncService sync)

@@ -302,6 +302,13 @@ public static class DatabaseInitializer
                 Day TEXT NOT NULL, Event TEXT NOT NULL, Source TEXT NOT NULL, Count INTEGER NOT NULL
             );
             CREATE UNIQUE INDEX IF NOT EXISTS IX_LoveStats_Key ON LoveStats (Day, Event, Source);
+            CREATE TABLE IF NOT EXISTS StoreClaims (
+                Id INTEGER NOT NULL CONSTRAINT PK_StoreClaims PRIMARY KEY AUTOINCREMENT,
+                OrderNo TEXT NOT NULL, Phone TEXT NOT NULL, Product TEXT NOT NULL, Token TEXT NOT NULL,
+                Status TEXT NOT NULL, CreatedAt TEXT NOT NULL, DecidedAt TEXT NULL
+            );
+            CREATE UNIQUE INDEX IF NOT EXISTS IX_StoreClaims_Token ON StoreClaims (Token);
+            CREATE INDEX IF NOT EXISTS IX_StoreClaims_Status ON StoreClaims (Status, CreatedAt);
             CREATE INDEX IF NOT EXISTS IX_StoreOrders_OpenToken ON StoreOrders (OpenToken);
             CREATE INDEX IF NOT EXISTS IX_StoreOrders_Phone ON StoreOrders (Phone);
             CREATE INDEX IF NOT EXISTS IX_StoreOrders_CoachOrderId ON StoreOrders (CoachOrderId);

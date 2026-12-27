@@ -112,6 +112,30 @@ public class StoreOrder
     public DateTime? CanceledAt { get; set; }
 }
 
+// 손님이 "내 구매"에 넣은 번호. 아직 등록 전인 주문이면 운영자가 스마트스토어와 견줘 보고 승인해요
+public class StoreClaim
+{
+    public int Id { get; set; }
+
+    public string OrderNo { get; set; } = "";
+
+    // 숫자만
+    public string Phone { get; set; } = "";
+
+    // 손님이 고른 상품 (LoveProducts의 Key)
+    public string Product { get; set; } = "";
+
+    // 기다리는 화면 주소 (/love/open?w={Token})
+    public string Token { get; set; } = "";
+
+    // asked / approved / rejected
+    public string Status { get; set; } = "asked";
+
+    public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+
+    public DateTime? DecidedAt { get; set; }
+}
+
 // 토스페이먼츠 결제 한 건 (연애 서재 상품 전부). 코치는 승인되면 CoachPass를 만들어 연결해요
 public class CoachOrder
 {
