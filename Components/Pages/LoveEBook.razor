@@ -8,6 +8,7 @@
 @inject IDbContextFactory<AppDbContext> DbFactory
 @inject IHttpContextAccessor HttpContextAccessor
 @inject EBookStore Store
+@inject TossPaymentsClient Toss
 @inject AssetVersion Assets
 
 <PageTitle>MBTI 연애 가이드 전체본 · 슬로우블러썸</PageTitle>
@@ -44,7 +45,7 @@
                 {
                     <p class="love-error" role="alert">책 파일을 찾지 못했어요. 인스타그램 DM으로 알려 주시면 바로 보내 드릴게요.</p>
                 }
-                <p>PDF 125쪽이에요. 쪽마다 구매자 표시(주문번호와 휴대폰 뒷자리)가 들어가 있으니 다른 사람에게 나눠 주지 마세요. 휴대폰에서는 열린 화면의 공유 버튼으로 저장할 수 있어요.</p>
+                <p>PDF 125쪽이에요. 쪽마다 구매자 표시(주문번호 등)가 들어가 있으니 다른 사람에게 나눠 주지 마세요. 휴대폰에서는 열린 화면의 공유 버튼으로 저장할 수 있어요.</p>
                 <a class="love-cta" href="/love/ebook/@Token/file" target="_blank" rel="noopener">전자책 열기</a>
                 @if (_owned.OpenedAt is null)
                 {
@@ -79,9 +80,16 @@
                     <li>부록: 상황별 문장 사전과 체크리스트 모음</li>
                 </ul>
                 <p class="coach-amount"><span>PDF 125쪽</span><strong>@LoveProducts.EBook.PriceText</strong></p>
-                <LovePayForm Product="LoveProducts.EBook" Ready="_forSale" Error="@Error"
-                             Button="@($"{LoveProducts.EBook.PriceText} 결제하고 읽기")"
-                             Agree="결제 후 전자책을 열면 환불되지 않는다는 데 동의해요." />
+                @if (Toss.IsEnabled && _forSale)
+                {
+                    <a class="love-cta" href="/love/pay/ebook" data-hit="buy_ebook">카드로 결제하고 바로 받기</a>
+                    <p class="love-note">신용·체크카드, 네이버페이, 카카오페이, 토스페이로 결제할 수 있어요.</p>
+                    <a class="store-open" href="/love/open">이미 샀어요 · 다시 열기</a>
+                }
+                else
+                {
+                    <LovePayForm Product="LoveProducts.EBook" Ready="_forSale" Error="@Error" Button="" Agree="" />
+                }
                 <p class="love-note"><a href="/love#books">맛보기 5쪽 먼저 읽기 →</a></p>
             </section>
         }

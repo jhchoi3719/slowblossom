@@ -80,14 +80,20 @@ public static class LovePayEndpoints
         _ => "/love/coach"
     };
 
+    // 결제를 취소하거나 실패했을 때 돌아갈 화면
+    private static string RetryPage(string product) => product == "ebook" ? "/love/pay/ebook" : BuyPage(product);
+
     private static IResult Bad(string message, int status = 400) => Results.Json(new { error = message }, statusCode: status);
 
     // 결제창 열기 전에 주문을 먼저 저장해요 (금액은 서버가 정해요)
     private static async Task<IResult> OrderAsync(HttpContext context, IDbContextFactory<AppDbContext> dbFactory,
-        TossPaymentsClient toss, EBookStore store, LoveCoachService coach)
+        TossPaymentsClient toss, EBookStore store, LoveCoachService coach, IWebHostEnvironment env)
     {
         if (!toss.IsEnabled)
             return Bad("결제 준비 중이에요.", 503);
+        // 공개 사이트에 테스트 키를 넣으면 돈을 안 내고 상품이 열리므로 운영자만 시험할 수 있어요
+        if (toss.IsTestMode && !env.IsDevelopment() && !context.User.IsInRole(AuthRoles.Admin))
+            return Bad("카드 결제는 아직 준비 중이에요. 곧 열게요!", 503);
         var form = await context.Request.ReadFormAsync();
         if (LoveProducts.Find(form["product"]) is not { } product)
             return Bad("상품을 찾을 수 없어요. 새로고침 후 다시 눌러 주세요.");
@@ -152,7 +158,7 @@ public static class LovePayEndpoints
             var order = await db.CoachOrders.FirstOrDefaultAsync(o => o.OrderId == orderId);
             if (order is null || LoveProducts.Find(order.Product) is not { } product)
                 return Results.Redirect("/love/coach?error=pay");
-            var failed = Results.Redirect($"{BuyPage(order.Product)}?error=pay");
+            var failed = Results.Redirect($"{RetryPage(order.Product)}?error=pay");
 
             // 새로고침·뒤로가기로 다시 들어온 경우
             if (order.Status == "done" && order.PaymentKey == paymentKey)
@@ -228,12 +234,13 @@ public static class LovePayEndpoints
     }
 
     // 결제창에서 취소하거나 카드사가 거절한 경우
-    private static async Task<IResult> PayFailAsync(string? code, string? orderId, IDbContextFactory<AppDbContext> dbFactory)
+    private static async Task<IResult> PayFailAsync(string? code, string? orderId, string? product, IDbContextFactory<AppDbContext> dbFactory)
     {
         await using var db = await dbFactory.CreateDbContextAsync();
-        var product = string.IsNullOrEmpty(orderId) ? null
+        // 손님이 취소하면 토스가 주문번호를 안 보내서, 주소에 붙여 둔 상품으로 찾아요
+        var bought = string.IsNullOrEmpty(orderId) ? null
             : await db.CoachOrders.Where(o => o.OrderId == orderId).Select(o => o.Product).FirstOrDefaultAsync();
-        return Results.Redirect($"{BuyPage(product ?? "")}?error={(code == "PAY_PROCESS_CANCELED" ? "cancel" : "pay")}");
+        return Results.Redirect($"{RetryPage(bought ?? LoveProducts.Find(product)?.Key ?? "")}?error={(code == "PAY_PROCESS_CANCELED" ? "cancel" : "pay")}");
     }
 
     private static async Task<IResult> EBookFileAsync(string token, HttpContext context,

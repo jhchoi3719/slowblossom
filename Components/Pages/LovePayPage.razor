@@ -1,0 +1,53 @@
+@page "/love/pay/ebook"
+@layout Layout.LoveLayout
+@attribute [AllowAnonymous]
+@using Microsoft.AspNetCore.Authorization
+@using Microsoft.EntityFrameworkCore
+@using RotationDating.Web.Services.LoveLibrary
+@inject IDbContextFactory<AppDbContext> DbFactory
+@inject EBookStore Store
+@inject AssetVersion Assets
+
+<PageTitle>전자책 결제 · 슬로우블러썸</PageTitle>
+<LoveHead Private="true" />
+
+<div class="love">
+    <LoveHeader Active="/love/ebook" />
+
+    <main class="match pay-page">
+        <div class="pay-step" aria-label="2단계 중 1단계"><span>1 / 2</span><i></i></div>
+        <p class="pay-eyebrow">전자책 · 결제</p>
+        <h1 class="pay-title">결제하고 PDF를 바로 받아요</h1>
+
+        <section class="match-card pay-product">
+            <div>
+                <span class="pay-tag">PDF 125쪽</span>
+                <h2>MBTI 연애 가이드 전체본</h2>
+                <p>결제가 끝나면 바로 열고 저장할 수 있어요</p>
+            </div>
+            <strong>@LoveProducts.EBook.PriceText</strong>
+        </section>
+
+        <section class="match-card coach-price">
+            <LovePayForm Product="LoveProducts.EBook" Ready="_forSale" Error="@Error" ShowStore="false"
+                         Button="@($"{LoveProducts.EBook.PriceText} 결제하기")"
+                         Agree="결제 후 전자책을 열면 환불되지 않는다는 데 동의해요." />
+        </section>
+        <p class="pay-back"><a href="/love/ebook">← 전자책 소개로 돌아가기</a></p>
+        <CoachSellerInfo />
+    </main>
+</div>
+
+<script src="@Assets.Url("love-coach.js")"></script>
+
+@code {
+    [SupplyParameterFromQuery] public string? Error { get; set; }
+
+    private bool _forSale;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        _forSale = await LovePayEndpoints.PaidBookAsync(db, Store) is not null;
+    }
+}

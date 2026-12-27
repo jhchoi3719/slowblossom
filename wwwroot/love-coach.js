@@ -46,17 +46,21 @@
             .then(function (res) {
                 if (!res.ok) throw new Error(res.j.error || "주문을 만들지 못했어요. 잠시 뒤 다시 눌러 주세요.");
                 var o = res.j;
+                var picked = pay.querySelector("[name=payMethod]:checked");
+                var easy = picked && picked.value !== "CARD" ? picked.value : null;
                 return TossPayments(o.clientKey).payment({ customerKey: o.customerKey }).requestPayment({
                     method: "CARD",
                     amount: { currency: "KRW", value: o.amount },
                     orderId: o.orderId,
                     orderName: o.orderName,
                     successUrl: location.origin + "/love/pay/success",
-                    failUrl: location.origin + "/love/pay/fail"
+                    failUrl: location.origin + "/love/pay/fail?product=" + encodeURIComponent(pay.elements.product.value),
+                    // 간편결제를 고르면 그 회사 결제창을 바로 열어요
+                    card: easy ? { flowMode: "DIRECT", easyPay: easy } : { flowMode: "DEFAULT" }
                 });
             })
             .catch(function (ex) {
-                if (ex && ex.code === "USER_CANCEL") return fail("결제를 취소하셨어요.");
+                if (ex && (ex.code === "USER_CANCEL" || ex.code === "PAY_PROCESS_CANCELED")) return fail("결제를 취소하셨어요.");
                 fail((ex && ex.message) || "결제창을 열지 못했어요. 잠시 뒤 다시 눌러 주세요.");
             });
     }); });
